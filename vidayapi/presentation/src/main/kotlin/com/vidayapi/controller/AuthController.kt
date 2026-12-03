@@ -4,24 +4,33 @@ import com.vidayapi.dto.requests.LoginRequest
 import com.vidayapi.dto.requests.PasswordChangeRequest
 import com.vidayapi.dto.requests.PasswordRecoveryConfirmRequest
 import com.vidayapi.dto.requests.PasswordRecoveryRequest
+import com.vidayapi.dto.requests.ResendTwoFactorRequest
 import com.vidayapi.dto.requests.SignUpRequest
 import com.vidayapi.dto.requests.VerifyTwoFactorRequest
 import com.vidayapi.dto.responses.AccountLockedResponse
+import com.vidayapi.dto.responses.CaptchaRequiredResponse
+import com.vidayapi.dto.responses.CaptchaResponse
 import com.vidayapi.dto.responses.InvalidCredentialsResponse
 import com.vidayapi.dto.responses.LoginResponse
 import com.vidayapi.dto.responses.MessageResponse
 import com.vidayapi.dto.responses.PasswordChangeRequiredResponse
+import com.vidayapi.dto.responses.ResendTooSoonResponse
+import com.vidayapi.dto.responses.ResendTwoFactorResponse
 import com.vidayapi.dto.responses.TwoFactorChallengeResponse
 import com.vidayapi.dto.responses.UserResponse
 import com.vidayapi.model.Error
-import com.vidayapi.service.LoginOutcome
-import com.vidayapi.service.TwoFactorOutcome
 import com.vidayapi.service.AuthenticationService
+import com.vidayapi.service.CaptchaService
+import com.vidayapi.service.LoginOutcome
+import com.vidayapi.service.ResendOutcome
+import com.vidayapi.service.TwoFactorOutcome
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
@@ -37,21 +46,31 @@ import org.springframework.web.bind.annotation.RestController
  *     * 202 + challengeId — включён второй фактор, нужен код из письма;
  *     * 200 + passwordChangeToken — пароль просрочен, доступен только его смена;
  *     * 401 + attemptsRemaining — неверный пароль;
+ *     * 400 + captchaRequired — после 3 ошибок нужна CAPTCHA;
  *     * 423 + lockedUntil — превышен лимит попыток;
- *  2. POST /api/auth/2fa/verify — код из письма; выдаёт JWT либо
+ *  2. GET /api/auth/captcha?username=... — картинка CAPTCHA;
+ *  3. POST /api/auth/2fa/verify — код из письма; выдаёт JWT либо
  *     ограниченный токен смены пароля;
- *  3. POST /api/auth/recovery/request|confirm — восстановление после блокировки.
+ *  4. POST /api/auth/2fa/resend — повторная отправка кода (не чаще 1 раза
+ *     в минуту);
+ *  5. POST /api/auth/recovery/request|confirm — восстановление после блокировки.
  */
 @RestController
 @RequestMapping("/api/auth")
 class AuthController(
     private val authenticationService: AuthenticationService,
+    private val captchaService: CaptchaService,
 ) {
     private val logger = LoggerFactory.getLogger(AuthController::class.java)
 
     @PostMapping("/login")
     fun login(@RequestBody request: LoginRequest): ResponseEntity<Any> =
-        authenticationService.login(request.username, request.password).fold(
+        authenticationService.login(
+            username = request.username,
+            password = request.password,
+            captchaId = request.captchaId,
+            captchaAnswer = request.captchaAnswer,
+        ).fold(
             onSuccess = { outcome ->
                 when (outcome) {
                     is LoginOutcome.Authenticated ->
@@ -63,6 +82,8 @@ class AuthController(
                                 challengeId = outcome.challengeId,
                                 channel = outcome.channel,
                                 emailMasked = outcome.emailMasked,
+                                resendAvailableInSeconds = outcome.resendAvailableInSeconds,
+                                codeExpiresInSeconds = outcome.codeExpiresInSeconds,
                             ),
                         )
 
@@ -73,7 +94,18 @@ class AuthController(
 
                     is LoginOutcome.InvalidCredentials ->
                         ResponseEntity.status(401).body(
-                            InvalidCredentialsResponse(attemptsRemaining = outcome.attemptsRemaining),
+                            InvalidCredentialsResponse(
+                                attemptsRemaining = outcome.attemptsRemaining,
+                                captchaRequired = outcome.captchaRequired,
+                            ),
+                        )
+
+                    is LoginOutcome.CaptchaRequired ->
+                        ResponseEntity.badRequest().body(
+                            CaptchaRequiredResponse(
+                                attemptsRemaining = outcome.attemptsRemaining,
+                                failedAttempts = outcome.failedAttempts,
+                            ),
                         )
 
                     is LoginOutcome.Locked ->
@@ -82,7 +114,35 @@ class AuthController(
                         )
                 }
             },
-            onFailure = { error -> internalError("Login failed", error) },
+            onFailure = { error -> authFailure("Login failed", error) },
+        )
+
+    /**
+     * CAPTCHA можно запросить для любого username: endpoint не проверяет
+     * существование аккаунта и не раскрывает его.
+     */
+    @GetMapping("/captcha")
+    fun captcha(@RequestParam username: String): ResponseEntity<Any> =
+        captchaService.createCaptcha(username).fold(
+            onSuccess = { creation ->
+                ResponseEntity.ok(
+                    CaptchaResponse(
+                        captchaId = creation.captchaId,
+                        imageBase64 = creation.imageBase64,
+                        mimeType = creation.mimeType,
+                        expiresInSeconds = creation.expiresInSeconds,
+                    ),
+                )
+            },
+            onFailure = { error ->
+                when (error) {
+                    is Error.ValidationFailed -> ResponseEntity.badRequest().body(
+                        mapOf("error" to error.details),
+                    )
+
+                    else -> internalError("Captcha generation failed", error)
+                }
+            },
         )
 
     @PostMapping("/register")
@@ -101,9 +161,11 @@ class AuthController(
                 when (error) {
                     is Error.AlreadyExists ->
                         ResponseEntity.status(409).body(mapOf("error" to "User already exists"))
+
                     is Error.ValidationFailed -> ResponseEntity.status(400).body(
                         mapOf("error" to "Invalid input", "details" to error.details),
                     )
+
                     else -> {
                         logger.error("Registration failed for username='{}'", request.username, error)
                         ResponseEntity.status(500).body(mapOf("error" to "Registration failed"))
@@ -142,6 +204,40 @@ class AuthController(
             onFailure = { error -> internalError("Two-factor verification failed", error) },
         )
 
+    @PostMapping("/2fa/resend")
+    fun resendTwoFactor(@RequestBody request: ResendTwoFactorRequest): ResponseEntity<Any> =
+        authenticationService.resendTwoFactor(request.challengeId).fold(
+            onSuccess = { outcome ->
+                when (outcome) {
+                    is ResendOutcome.Sent ->
+                        ResponseEntity.accepted().body(
+                            ResendTwoFactorResponse(
+                                challengeId = outcome.challengeId,
+                                emailMasked = outcome.emailMasked,
+                                resendAvailableInSeconds = outcome.resendAvailableInSeconds,
+                                codeExpiresInSeconds = outcome.codeExpiresInSeconds,
+                            ),
+                        )
+
+                    is ResendOutcome.TooSoon ->
+                        ResponseEntity.status(429)
+                            .header("Retry-After", outcome.retryAfterSeconds.toString())
+                            .body(ResendTooSoonResponse(retryAfterSeconds = outcome.retryAfterSeconds))
+
+                    is ResendOutcome.LimitExceeded ->
+                        ResponseEntity.status(429).body(
+                            mapOf("error" to "Resend limit exceeded"),
+                        )
+
+                    is ResendOutcome.ChallengeExpired ->
+                        ResponseEntity.status(400).body(
+                            mapOf("error" to "Verification challenge expired", "details" to outcome.reason),
+                        )
+                }
+            },
+            onFailure = { error -> authFailure("Two-factor resend failed", error) },
+        )
+
     @PostMapping("/password/change")
     fun changePassword(@RequestBody request: PasswordChangeRequest): ResponseEntity<Any> =
         authenticationService.changePassword(request.passwordChangeToken, request.newPassword).fold(
@@ -150,9 +246,11 @@ class AuthController(
                 when (error) {
                     is Error.Unauthorized ->
                         ResponseEntity.status(401).body(mapOf("error" to "Invalid password change token"))
+
                     is Error.ValidationFailed -> ResponseEntity.status(400).body(
                         mapOf("error" to "Invalid input", "details" to error.details),
                     )
+
                     is Error.NotFound -> ResponseEntity.status(404).body(mapOf("error" to "User not found"))
                     else -> internalError("Password change failed", error)
                 }
@@ -162,6 +260,7 @@ class AuthController(
     /**
      * Запрос восстановления всегда отвечает 202, чтобы не раскрывать,
      * существует ли аккаунт с таким именем (защита от перебора пользователей).
+     * Ошибку доставки письма логируем, но клиенту не раскрываем.
      */
     @PostMapping("/recovery/request")
     fun requestRecovery(@RequestBody request: PasswordRecoveryRequest): ResponseEntity<Any> =
@@ -171,7 +270,16 @@ class AuthController(
                     MessageResponse("If the account exists, a recovery code has been sent"),
                 )
             },
-            onFailure = { error -> internalError("Recovery request failed", error) },
+            onFailure = { error ->
+                if (error is Error.EmailDeliveryFailed) {
+                    logger.error("Recovery email delivery failed for username='{}'", request.username)
+                    ResponseEntity.accepted().body(
+                        MessageResponse("If the account exists, a recovery code has been sent"),
+                    )
+                } else {
+                    internalError("Recovery request failed", error)
+                }
+            },
         )
 
     @PostMapping("/recovery/confirm")
@@ -182,13 +290,29 @@ class AuthController(
                 when (error) {
                     is Error.Unauthorized ->
                         ResponseEntity.status(401).body(mapOf("error" to "Invalid recovery code"))
+
                     is Error.ValidationFailed -> ResponseEntity.status(400).body(
                         mapOf("error" to "Invalid input", "details" to error.details),
                     )
+
                     else -> internalError("Recovery failed", error)
                 }
             },
         )
+
+    private fun authFailure(message: String, error: Throwable): ResponseEntity<Any> =
+        when (error) {
+            is Error.EmailDeliveryFailed -> {
+                logger.error("{}: email delivery failed", message)
+                ResponseEntity.status(502).body(mapOf("error" to "Email delivery failed"))
+            }
+
+            is Error.ValidationFailed -> ResponseEntity.badRequest().body(
+                mapOf("error" to "Invalid input", "details" to error.details),
+            )
+
+            else -> internalError(message, error)
+        }
 
     private fun internalError(message: String, error: Throwable): ResponseEntity<Any> {
         logger.error("{}: {}", message, error.toString())

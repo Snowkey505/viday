@@ -133,11 +133,13 @@ fun ProfileForm(
                     enabled = false
                 )
 
-                PasswordInputField(
-                    password = password,
-                    onPasswordChange = onPasswordChange,
-                    enabled = false
-                )
+                if (password.isNotBlank()) {
+                    PasswordInputField(
+                        password = password,
+                        onPasswordChange = onPasswordChange,
+                        enabled = false
+                    )
+                }
 
                 TextButton(
                     onClick = { toLogOut() }

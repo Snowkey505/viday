@@ -43,6 +43,8 @@ class SecurityConfig(
                 auth
                     .requestMatchers(
                         "/api/auth/**",
+                        // ЛР5: простая проверка «жив ли backend» без JWT.
+                        "/api/health",
                         "/api/videos",
                         "/api/videos/*",
                         "/api/streams/live",

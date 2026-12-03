@@ -18,20 +18,22 @@ import com.vidayapi.port.VerificationEmail
 import com.vidayapi.usecase.RegisterUserUseCase
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
-import java.security.SecureRandom
 import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.UUID
 
 /**
- * Аутентификация ЛР5 поверх BDD-сценариев:
+ * Аутентификация ЛР5:
  *  * пароль + второй фактор по email;
+ *  * после 3 неверных паролей — CAPTCHA (защита от перебора и блокировки
+ *    чужих аккаунтов простым перебором);
  *  * ограниченное число попыток и временная блокировка;
+ *  * повторная отправка кода 2FA не чаще одного раза в минуту;
  *  * восстановление доступа по коду из email после блокировки;
  *  * плановая смена пароля (ротация по password_changed_at).
  *
- * Старый AuthService оставлен без изменений для уже существующих сценариев
- * ЛР2/ЛР4. Пользователи без записи user_auth входят по одному паролю.
+ * Пользователи без записи user_auth входят по одному паролю (обратная
+ * совместимость ЛР2/ЛР4).
  */
 @Service
 class AuthenticationService(
@@ -41,13 +43,18 @@ class AuthenticationService(
     private val jwtService: JwtService,
     private val registerUserUseCase: RegisterUserUseCase,
     private val passwordEncoder: PasswordEncoder,
+    private val captchaService: CaptchaService,
+    private val oneTimeCodeService: OneTimeCodeService,
     @Value("\${viday.auth.max-login-attempts:5}") private val maxLoginAttempts: Int,
+    @Value("\${viday.auth.captcha-after-attempts:3}") private val captchaAfterAttempts: Int,
     @Value("\${viday.auth.lock-duration-minutes:15}") private val lockDurationMinutes: Long,
     @Value("\${viday.auth.password-rotation-days:90}") private val passwordRotationDays: Long,
     @Value("\${viday.auth.two-factor-code-ttl-minutes:5}") private val codeTtlMinutes: Long,
     @Value("\${viday.auth.two-factor-max-attempts:5}") private val maxCodeAttempts: Int,
+    @Value("\${viday.auth.two-factor-resend-cooldown-seconds:60}")
+    private val resendCooldownSeconds: Long,
+    @Value("\${viday.auth.two-factor-max-resends:5}") private val maxResends: Int,
 ) {
-    private val secureRandom = SecureRandom()
 
     /**
      * Регистрация с необязательным email. Если email передан, создаётся
@@ -83,18 +90,28 @@ class AuthenticationService(
         }
     }
 
-    fun login(username: String, password: String): Result<LoginOutcome> {
+    /**
+     * Первая стадия входа. [captchaId]/[captchaAnswer] обязательны, если
+     * пользователь уже исчерпал [captchaAfterAttempts] попыток.
+     */
+    fun login(
+        username: String,
+        password: String,
+        captchaId: String? = null,
+        captchaAnswer: String? = null,
+    ): Result<LoginOutcome> {
         val now = OffsetDateTime.now()
         val accountResult = authRepository.findAccountByUsername(username)
         if (accountResult.isFailure) return Error.StorageFailure.left()
         val account = accountResult.getOrNull() ?: return legacyLogin(username, password)
-        return authenticate(account, password, now)
+        return authenticate(account, password, captchaId, captchaAnswer, now)
     }
 
     private fun legacyLogin(username: String, password: String): Result<LoginOutcome> {
         val userResult = userRepository.findByUsername(username)
         if (userResult.isFailure) return Error.StorageFailure.left()
-        val user = userResult.getOrNull() ?: return LoginOutcome.InvalidCredentials(maxLoginAttempts).right()
+        val user = userResult.getOrNull()
+            ?: return LoginOutcome.InvalidCredentials(maxLoginAttempts).right()
         if (!passwordEncoder.matches(password, user.passwordHash)) {
             return LoginOutcome.InvalidCredentials(maxLoginAttempts).right()
         }
@@ -107,15 +124,36 @@ class AuthenticationService(
     private fun authenticate(
         account: AuthAccount,
         password: String,
+        captchaId: String?,
+        captchaAnswer: String?,
         now: OffsetDateTime,
     ): Result<LoginOutcome> {
         val lockedUntil = account.lockedUntil
         if (lockedUntil != null && lockedUntil.isAfter(now)) {
             return LoginOutcome.Locked(lockedUntil).right()
         }
+
+        var failedAttempts = account.failedLoginAttempts
         if (lockedUntil != null) {
             val reset = authRepository.resetLoginAttempts(account.userId)
             if (reset.isFailure) return Error.StorageFailure.left()
+            failedAttempts = 0
+        }
+
+        if (failedAttempts >= captchaAfterAttempts) {
+            val verificationResult = captchaService.verify(account.username, captchaId, captchaAnswer)
+            if (verificationResult.isFailure) {
+                return Result.failure(verificationResult.exceptionOrNull() ?: Error.StorageFailure)
+            }
+            when (verificationResult.getOrNull()) {
+                is CaptchaVerification.Valid -> Unit
+                is CaptchaVerification.Invalid,
+                is CaptchaVerification.Expired -> return LoginOutcome.CaptchaRequired(
+                    attemptsRemaining = (maxLoginAttempts - failedAttempts).coerceAtLeast(0),
+                    failedAttempts = failedAttempts,
+                ).right()
+                null -> return Error.StorageFailure.left()
+            }
         }
 
         if (!passwordEncoder.matches(password, account.passwordHash)) {
@@ -135,12 +173,16 @@ class AuthenticationService(
 
         if (account.twoFactorEnabled && account.email.isNotBlank()) {
             val challengeResult = createChallenge(account, AuthChallengePurpose.LOGIN_2FA, now)
-            if (challengeResult.isFailure) return Error.StorageFailure.left()
+            if (challengeResult.isFailure) {
+                return Result.failure(challengeResult.exceptionOrNull() ?: Error.StorageFailure)
+            }
             val challenge = challengeResult.getOrNull() ?: return Error.StorageFailure.left()
             return LoginOutcome.TwoFactorRequired(
                 challengeId = challenge.id.toString(),
                 channel = "EMAIL",
                 emailMasked = maskEmail(account.email),
+                resendAvailableInSeconds = resendCooldownSeconds.toInt(),
+                codeExpiresInSeconds = (codeTtlMinutes * 60).toInt(),
             ).right()
         }
 
@@ -153,6 +195,7 @@ class AuthenticationService(
         } else {
             LoginOutcome.InvalidCredentials(
                 attemptsRemaining = (maxLoginAttempts - state.failedAttempts).coerceAtLeast(0),
+                captchaRequired = state.failedAttempts >= captchaAfterAttempts,
             )
         }
 
@@ -201,6 +244,72 @@ class AuthenticationService(
         }
     }
 
+    /**
+     * Повторная отправка кода 2FA. Backend сам держит cooldown (по умолчанию
+     * 60 секунд), поэтому клиентский таймер — только UX, а не защита.
+     */
+    fun resendTwoFactor(challengeId: String): Result<ResendOutcome> {
+        val id = runCatching { UUID.fromString(challengeId) }.getOrNull()
+            ?: return ResendOutcome.ChallengeExpired("Invalid challenge id").right()
+        val now = OffsetDateTime.now()
+        val challengeResult = authRepository.findChallenge(id)
+        if (challengeResult.isFailure) return Error.StorageFailure.left()
+        val challenge = challengeResult.getOrNull()
+            ?: return ResendOutcome.ChallengeExpired("Challenge not found").right()
+
+        if (challenge.purpose != AuthChallengePurpose.LOGIN_2FA ||
+            challenge.consumedAt != null ||
+            !challenge.expiresAt.isAfter(now)
+        ) {
+            // Просроченный challenge нельзя «оживить» повторной отправкой.
+            return ResendOutcome.ChallengeExpired("Challenge is expired or already used").right()
+        }
+        if (challenge.resendCount >= maxResends) {
+            return ResendOutcome.LimitExceeded.right()
+        }
+
+        val availableAt = challenge.lastSentAt.plusSeconds(resendCooldownSeconds)
+        if (now.isBefore(availableAt)) {
+            val remainingMillis = Duration.between(now, availableAt).toMillis()
+            val seconds = ((remainingMillis + 999) / 1000).toInt().coerceAtLeast(1)
+            return ResendOutcome.TooSoon(seconds).right()
+        }
+
+        val accountResult = authRepository.findAccountByUserId(challenge.userId)
+        if (accountResult.isFailure) return Error.StorageFailure.left()
+        val account = accountResult.getOrNull()
+            ?: return ResendOutcome.ChallengeExpired("Account not found").right()
+
+        val code = oneTimeCodeService.newCode()
+        val updated = authRepository.updateChallengeCode(
+            id = id,
+            codeHash = passwordEncoder.encode(code),
+            attempts = 0,
+            expiresAt = now.plusMinutes(codeTtlMinutes),
+            lastSentAt = now,
+            resendCount = challenge.resendCount + 1,
+        )
+        if (updated.isFailure) return Error.StorageFailure.left()
+
+        val sent = emailSender.sendVerificationCode(
+            VerificationEmail(
+                recipient = account.email,
+                username = account.username,
+                code = code,
+                purpose = AuthChallengePurpose.LOGIN_2FA,
+                challengeId = id,
+            ),
+        )
+        if (sent.isFailure) return Error.EmailDeliveryFailed.left()
+
+        return ResendOutcome.Sent(
+            challengeId = id.toString(),
+            emailMasked = maskEmail(account.email),
+            resendAvailableInSeconds = resendCooldownSeconds.toInt(),
+            codeExpiresInSeconds = (codeTtlMinutes * 60).toInt(),
+        ).right()
+    }
+
     fun changePassword(passwordChangeToken: String, newPassword: String): Result<Unit> {
         val userId = jwtService.validatePasswordChangeToken(passwordChangeToken).getOrNull()
             ?: return Error.Unauthorized.left()
@@ -210,11 +319,15 @@ class AuthenticationService(
         if (accountResult.isFailure) return Error.StorageFailure.left()
         if (accountResult.getOrNull() == null) return Error.NotFound.left()
 
-        return authRepository.updatePassword(
+        val now = OffsetDateTime.now()
+        val updated = authRepository.updatePassword(
             userId = userId,
             passwordHash = passwordEncoder.encode(newPassword),
-            passwordChangedAt = OffsetDateTime.now(),
+            passwordChangedAt = now,
         )
+        if (updated.isFailure) return Error.StorageFailure.left()
+        authRepository.invalidateActiveChallenges(userId, AuthChallengePurpose.LOGIN_2FA, now)
+        return Unit.right()
     }
 
     /**
@@ -227,8 +340,14 @@ class AuthenticationService(
         val account = accountResult.getOrNull() ?: return Unit.right()
         if (!account.twoFactorEnabled || account.email.isBlank()) return Unit.right()
 
-        val challengeResult = createChallenge(account, AuthChallengePurpose.PASSWORD_RECOVERY, OffsetDateTime.now())
-        if (challengeResult.isFailure) return Error.StorageFailure.left()
+        val challengeResult = createChallenge(
+            account,
+            AuthChallengePurpose.PASSWORD_RECOVERY,
+            OffsetDateTime.now(),
+        )
+        if (challengeResult.isFailure) {
+            return Result.failure(challengeResult.exceptionOrNull() ?: Error.StorageFailure)
+        }
         return Unit.right()
     }
 
@@ -241,7 +360,8 @@ class AuthenticationService(
         if (accountResult.isFailure) return Error.StorageFailure.left()
         val account = accountResult.getOrNull() ?: return Error.Unauthorized.left()
 
-        val challengeResult = authRepository.findLatestChallenge(account.userId, AuthChallengePurpose.PASSWORD_RECOVERY)
+        val challengeResult =
+            authRepository.findLatestChallenge(account.userId, AuthChallengePurpose.PASSWORD_RECOVERY)
         if (challengeResult.isFailure) return Error.StorageFailure.left()
         val challenge = challengeResult.getOrNull() ?: return Error.Unauthorized.left()
 
@@ -268,6 +388,7 @@ class AuthenticationService(
         if (updated.isFailure) return Error.StorageFailure.left()
         authRepository.consumeChallenge(challenge.id, now)
         authRepository.resetLoginAttempts(account.userId)
+        authRepository.invalidateActiveChallenges(account.userId, AuthChallengePurpose.LOGIN_2FA, now)
         return Unit.right()
     }
 
@@ -276,7 +397,12 @@ class AuthenticationService(
         purpose: AuthChallengePurpose,
         now: OffsetDateTime,
     ): Result<AuthChallenge> {
-        val code = generateCode()
+        // Новый код отменяет все старые активные коды того же назначения:
+        // иначе после нескольких входов оставались бы несколько валидных кодов.
+        val invalidated = authRepository.invalidateActiveChallenges(account.userId, purpose, now)
+        if (invalidated.isFailure) return Error.StorageFailure.left()
+
+        val code = oneTimeCodeService.newCode()
         val challenge = AuthChallenge(
             id = UUID.randomUUID(),
             userId = account.userId,
@@ -285,6 +411,8 @@ class AuthenticationService(
             attempts = 0,
             maxAttempts = maxCodeAttempts,
             expiresAt = now.plusMinutes(codeTtlMinutes),
+            lastSentAt = now,
+            resendCount = 0,
         )
         val saved = authRepository.createChallenge(challenge)
         if (saved.isFailure) return Error.StorageFailure.left()
@@ -298,7 +426,7 @@ class AuthenticationService(
                 challengeId = challenge.id,
             ),
         )
-        return if (sent.isFailure) Error.StorageFailure.left() else challenge.right()
+        return if (sent.isFailure) Error.EmailDeliveryFailed.left() else challenge.right()
     }
 
     private fun afterPassword(account: AuthAccount, now: OffsetDateTime): LoginOutcome =
@@ -321,8 +449,6 @@ class AuthenticationService(
             Error.ValidationFailed("Password must contain at least one letter and one digit")
         else -> null
     }
-
-    private fun generateCode(): String = "%06d".format(secureRandom.nextInt(1_000_000))
 
     private fun maskEmail(email: String): String {
         val at = email.indexOf('@')

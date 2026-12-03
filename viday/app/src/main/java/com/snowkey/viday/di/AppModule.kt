@@ -43,13 +43,21 @@ val appModule = module {
     viewModel<LoginViewModel> {
         LoginViewModel(
             loginUseCase = get(),
+            verifyTwoFactorUseCase = get(),
+            resendTwoFactorUseCase = get(),
+            getCaptchaUseCase = get(),
+            changePasswordUseCase = get(),
+            passwordRecoveryUseCase = get(),
             prefsDataSource = get()
         )
     }
 
     viewModel<SignUpViewModel> {
         SignUpViewModel(
-            signupUseCase = get()
+            signupUseCase = get(),
+            verifyTwoFactorUseCase = get(),
+            resendTwoFactorUseCase = get(),
+            prefsDataSource = get()
         )
     }
 

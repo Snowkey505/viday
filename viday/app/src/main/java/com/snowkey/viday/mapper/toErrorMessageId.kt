@@ -9,10 +9,19 @@ import com.snowkey.viday.model.VideoError
 fun AuthError.toErrorMessageId(): Int {
     return when (this) {
         AuthError.OK -> R.string.success
-        AuthError.INVALID_CREDENTIALS -> R.string.access_error
+        AuthError.INVALID_CREDENTIALS -> R.string.invalid_credentials
         AuthError.NETWORK_ERROR -> R.string.network_error
         AuthError.SERVER_ERROR -> R.string.server_error
         AuthError.UNKNOWN_ERROR -> R.string.unknown_error
+        AuthError.CAPTCHA_REQUIRED -> R.string.captcha_required
+        AuthError.RESEND_TOO_SOON -> R.string.resend_too_soon
+        AuthError.CHALLENGE_EXPIRED -> R.string.code_expired
+        AuthError.EMAIL_DELIVERY_FAILED -> R.string.email_delivery_error
+        AuthError.USER_ALREADY_EXISTS -> R.string.user_already_exists
+        AuthError.VALIDATION_ERROR -> R.string.validation_error
+        AuthError.TWO_FACTOR_REQUIRED,
+        AuthError.PASSWORD_CHANGE_REQUIRED,
+        AuthError.ACCOUNT_LOCKED -> R.string.unknown_error
     }
 }
 

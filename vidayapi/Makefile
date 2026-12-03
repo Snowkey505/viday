@@ -1,4 +1,4 @@
-.PHONY: build run run-console clean test test-offline test-fixtures-demo test-integration test-e2e test-bdd coverage allure allure-serve sonar-up sonar-down sonar benchmark-db benchmark-db-copy benchmark benchmark-local benchmark-import benchmark-dashboard grafana-up grafana-down grafana-logs stand-up stand-down stand-reset stand-logs stand-ps app-up app-down reset-test-db e2e-curl traffic-demo e2e-traffic wireshark ci-runner loadtest loadtest-all loadtest-fail loadtest-matrix loadtest-import loadtest-dashboard
+.PHONY: build run run-console clean test test-offline test-fixtures-demo test-integration test-e2e test-bdd coverage allure allure-serve sonar-up sonar-down sonar benchmark-db benchmark-db-copy benchmark benchmark-local benchmark-import benchmark-dashboard grafana-up grafana-down grafana-logs stand-up stand-down stand-reset stand-logs stand-ps app-up app-down reset-test-db e2e-curl traffic-demo e2e-traffic wireshark ci-runner loadtest loadtest-all loadtest-fail loadtest-matrix loadtest-import loadtest-dashboard free-api-port run-lr5
 
 build:
 	cd docker && make build && cd .. && ./gradlew build
@@ -8,6 +8,26 @@ run:
 
 run-console:
 	java -jar $$(find presentation/build/libs -name "*.jar" ! -name "*-plain.jar") --spring.main.web-application-type=none --viday.console.enabled=true
+
+# ЛР5: поднять backend на 8080 поверх тестового стенда (./make stand-up).
+# Значения из окружения не перетираются: можно сначала `source /tmp/viday-smtp.env`,
+# чтобы включить реальную SMTP-доставку, и затем выполнить `make run-lr5`.
+run-lr5:
+	SPRING_DATASOURCE_URL="$${SPRING_DATASOURCE_URL:-jdbc:postgresql://localhost:55432/viday}" \
+	SPRING_DATASOURCE_USERNAME="$${SPRING_DATASOURCE_USERNAME:-viday_admin_user}" \
+	SPRING_DATASOURCE_PASSWORD="$${SPRING_DATASOURCE_PASSWORD:-admin_password_change_me}" \
+	SPRING_DATA_REDIS_HOST="$${SPRING_DATA_REDIS_HOST:-localhost}" \
+	SPRING_DATA_REDIS_PORT="$${SPRING_DATA_REDIS_PORT:-56380}" \
+	MINIO_ENDPOINT="$${MINIO_ENDPOINT:-http://localhost:59002}" \
+	MINIO_PUBLIC_ENDPOINT="$${MINIO_PUBLIC_ENDPOINT:-http://127.0.0.1:59002}" \
+	./gradlew :presentation:bootRun
+
+# ЛР5: освободить порт 8080 перед bootRun/подключением телефона.
+# Часто его занимает dev-фронтенд из соседнего проекта (контейнер viday-web-1).
+# Контейнер только останавливается — вернуть его можно командой `docker start viday-web-1`.
+free-api-port:
+	@docker ps --format '{{.Names}}' | grep -qx viday-web-1 && \
+	  docker stop viday-web-1 || echo "Порт 8080 не занят контейнером viday-web-1 (проверьте: ss -ltnp | grep 8080)"
 
 clean:
 	./gradlew clean
@@ -30,9 +50,9 @@ test-fixtures-demo:
 stand-up:
 	docker compose -p viday-test -f docker/docker-compose.test.yml up -d
 
-# Полный пересоздаёт том PostgreSQL: init-скрипты 01..06 (включая ЛР5
-# 06_auth_lr5.sql) выполняются только на ПУСТОМ data-каталоге. Нужен после
-# появления новых миграций на уже существующем стенде.
+# Полный пересоздаёт том PostgreSQL: init-скрипты 01..07 (ЛР5:
+# 06_auth_lr5.sql + 07_auth_captcha_and_resend.sql) выполняются только
+# на ПУСТОМ data-каталоге. Нужен после появления новых миграций.
 stand-reset: stand-down stand-up
 
 stand-down:

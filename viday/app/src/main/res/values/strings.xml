@@ -7,11 +7,14 @@
     <string name="server_error">Ошибка на стороне сервера</string>
     <string name="unknown_error">Неизвестная ошибка</string>
     <string name="sign_up_error">Ошибка регистрации</string>
-    <string name="login_error">Ошибка регистрации</string>
+    <string name="login_error">Ошибка входа</string>
+    <string name="invalid_credentials">Неверное имя пользователя или пароль</string>
     <string name="repeat">Повторить</string>
     <string name="create_account">Создать аккаунт</string>
     <string name="username">Имя пользователя</string>
     <string name="username_icon_description">Иконка пользователя</string>
+    <string name="email">Email</string>
+    <string name="email_2fa_hint">На эту почту придёт код подтверждения входа</string>
     <string name="password">Пароль</string>
     <string name="password_icon_description">Иконка замка</string>
     <string name="show_password">Показать пароль</string>
@@ -66,4 +69,32 @@
     <string name="description">Description</string>
     <string name="no_description">Описание отсутствует</string>
     <string name="video_not_found">Видео не найдено</string>
+
+    <!-- ЛР5: второй фактор, CAPTCHA и повторная отправка кода -->
+    <string name="two_factor_title">Двухфакторная аутентификация</string>
+    <string name="two_factor_sent">Код отправлен на почту %1$s</string>
+    <string name="two_factor_code">Введите код из письма</string>
+    <string name="confirm">Подтвердить</string>
+    <string name="resend_code">Отправить код повторно</string>
+    <string name="resend_code_in">Повторно через %1$d с</string>
+    <string name="back_to_login">Вернуться к входу</string>
+    <string name="captcha_title">Проверка безопасности</string>
+    <string name="captcha_hint">Введите символы с картинки</string>
+    <string name="captcha_answer">Код с картинки</string>
+    <string name="captcha_refresh">Обновить картинку</string>
+    <string name="captcha_load_error">Не удалось показать картинку. Нажмите «Обновить картинку».</string>
+    <string name="captcha_required">Слишком много неверных попыток. Введите код с картинки.</string>
+    <string name="attempts_remaining">Осталось попыток: %1$d</string>
+    <string name="invalid_code">Неверный код. Попробуйте ещё раз.</string>
+    <string name="code_expired">Код устарел. Войдите заново.</string>
+    <string name="code_resent">Новый код отправлен на почту</string>
+    <string name="resend_too_soon">Повторная отправка пока недоступна</string>
+    <string name="email_delivery_error">Не удалось отправить письмо. Попробуйте позже.</string>
+    <string name="user_already_exists">Пользователь с таким именем или email уже существует</string>
+    <string name="validation_error">Проверьте введённые данные</string>
+    <string name="password_change_title">Смена пароля</string>
+    <string name="password_change_hint">Ваш пароль просрочен. Установите новый пароль.</string>
+    <string name="change_password">Сменить пароль</string>
+    <string name="account_locked_title">Аккаунт заблокирован</string>
+    <string name="account_locked_hint">Слишком много неудачных попыток. Доступ будет восстановлен: %1$s</string>
 </resources>

@@ -26,6 +26,10 @@ class ScenarioContext {
     var passwordChangeToken: String? = null
     var accessToken: String? = null
 
+    /** CAPTCHA, подготовленная тестовой обвязкой для следующего входа. */
+    var captchaId: String? = null
+    var captchaAnswer: String? = null
+
     fun reset() {
         technicalUser = null
         registrationStatus = 0
@@ -35,6 +39,8 @@ class ScenarioContext {
         challengeId = null
         passwordChangeToken = null
         accessToken = null
+        captchaId = null
+        captchaAnswer = null
     }
 
     fun requireUser(): TechnicalUser =

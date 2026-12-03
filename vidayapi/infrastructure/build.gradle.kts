@@ -19,6 +19,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
+    // ЛР5: реальная отправка кодов 2FA по SMTP (Gmail/Yandex/Mail.ru/корпоративный).
+    implementation("org.springframework.boot:spring-boot-starter-mail")
     implementation("org.postgresql:postgresql:42.7.7")
     implementation("io.arrow-kt:arrow-core:1.2.4")
     implementation("io.github.microutils:kotlin-logging:3.0.5")

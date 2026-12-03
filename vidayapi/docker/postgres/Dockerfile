@@ -8,5 +8,6 @@ COPY init/03_roles.sql /docker-entrypoint-initdb.d/03_roles.sql
 COPY init/04_triggers.sql /docker-entrypoint-initdb.d/04_triggers.sql
 COPY init/05_indexes.sql /docker-entrypoint-initdb.d/05_indexes.sql
 COPY init/06_auth_lr5.sql /docker-entrypoint-initdb.d/06_auth_lr5.sql
+COPY init/07_auth_captcha_and_resend.sql /docker-entrypoint-initdb.d/07_auth_captcha_and_resend.sql
 
 EXPOSE 5432

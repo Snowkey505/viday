@@ -45,6 +45,13 @@ class CucumberSpringConfiguration {
             registry.add("minio.public-endpoint") {
                 prop("VIDAY_TEST_MINIO_PUBLIC_ENDPOINT", "http://127.0.0.1:59002")
             }
+            // BDD всегда использует детерминированный outbox, даже если в
+            // окружении разработчика случайно выставлен SMTP-провайдер.
+            registry.add("viday.auth.email.provider") { "outbox" }
+            // В тестах не ждём реальную минуту: проверяем сам механизм cooldown.
+            registry.add("viday.auth.two-factor-resend-cooldown-seconds") { "1" }
+            registry.add("viday.auth.captcha-after-attempts") { "3" }
+            registry.add("viday.auth.captcha-max-attempts") { "3" }
             // JWT_SECRET: секрет CI (GitHub Actions / GitLab CI / Vault).
             // Если не задан — JwtSecretProvider сгенерирует эфемерный ключ,
             // поэтому тест остаётся самодостаточным локально.

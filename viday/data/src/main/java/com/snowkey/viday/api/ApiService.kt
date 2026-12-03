@@ -1,15 +1,7 @@
 package com.snowkey.viday.api
 
-import com.snowkey.viday.api.requests.AddContentToPlaylistRequest
-import com.snowkey.viday.api.requests.CreatePlaylistRequest
-import com.snowkey.viday.api.requests.LoginRequest
-import com.snowkey.viday.api.requests.SignUpRequest
-import com.snowkey.viday.api.requests.UpdatePlaylistRequest
-import com.snowkey.viday.api.responses.LoginResponse
-import com.snowkey.viday.api.responses.PageResponse
-import com.snowkey.viday.api.responses.PlaylistResponse
-import com.snowkey.viday.api.responses.UserResponse
-import com.snowkey.viday.api.responses.VideoResponse
+import com.snowkey.viday.api.requests.*
+import com.snowkey.viday.api.responses.*
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import retrofit2.http.Body
@@ -25,10 +17,28 @@ import retrofit2.http.Query
 
 interface ApiService {
     @POST("api/auth/login")
-    suspend fun login(@Body request: LoginRequest): LoginResponse
+    suspend fun login(@Body request: LoginRequest): retrofit2.Response<LoginResponse>
+
+    @GET("api/auth/captcha")
+    suspend fun getCaptcha(@Query("username") username: String): retrofit2.Response<CaptchaResponse>
 
     @POST("api/auth/register")
     suspend fun register(@Body request: SignUpRequest): UserResponse
+
+    @POST("api/auth/2fa/verify")
+    suspend fun verifyTwoFactor(@Body request: VerifyTwoFactorRequest): retrofit2.Response<LoginResponse>
+
+    @POST("api/auth/2fa/resend")
+    suspend fun resendTwoFactor(@Body request: ResendTwoFactorRequest): retrofit2.Response<ResendTwoFactorResponse>
+
+    @POST("api/auth/password/change")
+    suspend fun changePassword(@Body request: PasswordChangeRequest): MessageResponse
+
+    @POST("api/auth/recovery/request")
+    suspend fun requestRecovery(@Body request: PasswordRecoveryRequest): MessageResponse
+
+    @POST("api/auth/recovery/confirm")
+    suspend fun confirmRecovery(@Body request: PasswordRecoveryConfirmRequest): MessageResponse
 
     @GET("api/videos/{id}")
     suspend fun getVideoById(

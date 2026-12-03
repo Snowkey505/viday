@@ -5,6 +5,11 @@ import com.snowkey.viday.usecase.video.GetVideosUseCase
 import com.snowkey.viday.usecase.auth.LoginUseCase
 import com.snowkey.viday.usecase.auth.LogoutUseCase
 import com.snowkey.viday.usecase.auth.SignupUseCase
+import com.snowkey.viday.usecase.auth.VerifyTwoFactorUseCase
+import com.snowkey.viday.usecase.auth.ResendTwoFactorUseCase
+import com.snowkey.viday.usecase.auth.GetCaptchaUseCase
+import com.snowkey.viday.usecase.auth.ChangePasswordUseCase
+import com.snowkey.viday.usecase.auth.PasswordRecoveryUseCase
 import com.snowkey.viday.usecase.user.FollowCreatorUseCase
 import com.snowkey.viday.usecase.user.UnfollowCreatorUseCase
 import com.snowkey.viday.usecase.playlist.AddContentToPlaylistUseCase
@@ -23,6 +28,11 @@ val domainModule = module {
     factory { LoginUseCase(get()) }
     factory { SignupUseCase(get()) }
     factory { LogoutUseCase(get()) }
+    factory { VerifyTwoFactorUseCase(get()) }
+    factory { ResendTwoFactorUseCase(get()) }
+    factory { GetCaptchaUseCase(get()) }
+    factory { ChangePasswordUseCase(get()) }
+    factory { PasswordRecoveryUseCase(get()) }
 
     factory { GetVideosUseCase(get()) }
     factory { GetVideoByIdUseCase(get()) }

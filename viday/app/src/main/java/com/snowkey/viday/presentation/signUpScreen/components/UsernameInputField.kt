@@ -23,7 +23,8 @@ fun UsernameInputField(
     username: String,
     onUsernameChange: (String) -> Unit = {},
     isLoading: Boolean = false,
-    enabled: Boolean = !isLoading
+    enabled: Boolean = !isLoading,
+    label: String? = null
 ) {
     var isUsernameFocused by remember { mutableStateOf(false) }
     OutlinedTextField(
@@ -33,7 +34,7 @@ fun UsernameInputField(
             if (username.isEmpty() && !isUsernameFocused) {
                 Text(
                     modifier = Modifier.fillMaxWidth(),
-                    text = stringResource(R.string.username),
+                    text = label ?: stringResource(R.string.username),
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleSmall

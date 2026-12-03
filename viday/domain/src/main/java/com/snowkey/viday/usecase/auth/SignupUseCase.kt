@@ -7,13 +7,24 @@ import com.snowkey.viday.repository.AuthRepository
 class SignupUseCase(
     private val authRepository: AuthRepository
 ) {
-    suspend operator fun invoke(username: String, password: String): AuthResult {
-        if (username.isBlank() || password.isBlank()) {
-            return AuthResult(error = AuthError.INVALID_CREDENTIALS)
+    suspend operator fun invoke(
+        username: String,
+        password: String,
+        email: String
+    ): AuthResult {
+        if (username.isBlank() || password.isBlank() || email.isBlank()) {
+            return AuthResult(error = AuthError.VALIDATION_ERROR)
         }
-        if (password.length < 6) {
-            return AuthResult(error = AuthError.INVALID_CREDENTIALS)
+        if (password.length < 8) {
+            return AuthResult(error = AuthError.VALIDATION_ERROR)
         }
-        return authRepository.signup(username, password)
+        if (!EMAIL_REGEX.matches(email.trim())) {
+            return AuthResult(error = AuthError.VALIDATION_ERROR)
+        }
+        return authRepository.signup(username.trim(), password, email.trim())
+    }
+
+    private companion object {
+        val EMAIL_REGEX = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
     }
 }

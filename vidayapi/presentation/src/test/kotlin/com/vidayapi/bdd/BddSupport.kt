@@ -61,6 +61,14 @@ class BddSupport(private val jdbcTemplate: JdbcTemplate) {
         check(updated > 0) { "Не удалось изменить дату смены пароля для $username" }
     }
 
+    /** Сколько писем отправлено по конкретному challenge (для проверки resend). */
+    fun countEmails(challengeId: String): Int =
+        jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM viday.auth_email_outbox WHERE challenge_id = ?::uuid",
+            Int::class.java,
+            challengeId,
+        ) ?: 0
+
     fun userExists(username: String): Boolean =
         jdbcTemplate.query(
             "SELECT 1 FROM viday.\"user\" WHERE username = ?",

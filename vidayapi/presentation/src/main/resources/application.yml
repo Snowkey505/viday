@@ -7,11 +7,24 @@ viday:
   # окружения без пересборки; тестовый стенд использует дефолты.
   auth:
     max-login-attempts: ${VIDAY_AUTH_MAX_LOGIN_ATTEMPTS:5}
+    # После стольких неверных паролей следующие попытки требуют CAPTCHA.
+    captcha-after-attempts: ${VIDAY_AUTH_CAPTCHA_AFTER_ATTEMPTS:3}
+    captcha-ttl-seconds: ${VIDAY_AUTH_CAPTCHA_TTL_SECONDS:120}
+    captcha-max-attempts: ${VIDAY_AUTH_CAPTCHA_MAX_ATTEMPTS:3}
     lock-duration-minutes: ${VIDAY_AUTH_LOCK_DURATION_MINUTES:15}
     password-rotation-days: ${VIDAY_AUTH_PASSWORD_ROTATION_DAYS:90}
     two-factor-code-ttl-minutes: ${VIDAY_AUTH_TWO_FACTOR_TTL_MINUTES:5}
     two-factor-max-attempts: ${VIDAY_AUTH_TWO_FACTOR_MAX_ATTEMPTS:5}
+    # Повторная отправка кода 2FA: не чаще одного раза в минуту.
+    two-factor-resend-cooldown-seconds: ${VIDAY_AUTH_TWO_FACTOR_RESEND_COOLDOWN_SECONDS:60}
+    two-factor-max-resends: ${VIDAY_AUTH_TWO_FACTOR_MAX_RESENDS:5}
     password-change-token-ttl-minutes: ${VIDAY_AUTH_PASSWORD_CHANGE_TTL_MINUTES:10}
+    email:
+      # outbox — письма в таблицу auth_email_outbox (тесты/CI);
+      # smtp   — реальная отправка через SMTP (Gmail/Yandex/Mail.ru/...).
+      provider: ${VIDAY_AUTH_EMAIL_PROVIDER:outbox}
+      from: ${VIDAY_AUTH_EMAIL_FROM:no-reply@viday.local}
+      from-name: ${VIDAY_AUTH_EMAIL_FROM_NAME:VIDAY}
 
 jwt:
   # Ключ подписи НЕ хранится в репозитории. В CI/production задаётся
@@ -32,6 +45,19 @@ minio:
   region: ${MINIO_REGION:us-east-1}
 
 spring:
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:true}
+      mail.smtp.ssl.enable: ${SMTP_SSL:false}
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/viday}
     username: ${SPRING_DATASOURCE_USERNAME:viday_app_user}
@@ -46,7 +72,9 @@ spring:
       port: 6379
       timeout: 2s
   mvc:
-    log-request-details: true
+    # ВАЖНО: false. Иначе Spring пишет тела запросов в логи, а вместе с ними —
+    # пароли и одноразовые коды 2FA (см. RequestResponseBodyMethodProcessor).
+    log-request-details: false
   servlet:
     multipart:
       enabled: true
@@ -84,8 +112,10 @@ management:
 logging:
   level:
     com.vidayapi: DEBUG
-    org.springframework.web: DEBUG
-    org.springframework.web.servlet: DEBUG
+    org.springframework.web: INFO
+    org.springframework.web.servlet: INFO
+    # Тела запросов содержат пароли и коды 2FA — never log them.
+    org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: WARN
     org.springframework.security: DEBUG
     org.springframework.web.filter.CommonsRequestLoggingFilter: DEBUG
     org.apache.coyote: DEBUG

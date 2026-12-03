@@ -1,21 +1,17 @@
 package com.snowkey.viday
 
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.snowkey.viday.data.PreferencesLocalDataSource
 import com.snowkey.viday.model.Navigation
 import com.snowkey.viday.presentation.navigationBar.MainScreen
 import com.snowkey.viday.presentation.loginScreen.LoginScreen
-import com.snowkey.viday.presentation.loginScreen.LoginViewModel
 import com.snowkey.viday.presentation.playlistScreen.PlaylistScreen
 import com.snowkey.viday.presentation.profileScreen.ProfileScreen
 import com.snowkey.viday.presentation.signUpScreen.SignUpScreen
@@ -24,39 +20,22 @@ import com.snowkey.viday.presentation.videoScreen.VideoViewModel
 import com.snowkey.viday.presentation.videosScreen.VideosScreen
 import com.snowkey.viday.presentation.videosScreen.VideosViewModel
 import com.snowkey.viday.ui.theme.VidayTheme
-import kotlinx.coroutines.launch
-import org.koin.android.ext.android.inject
 import org.koin.androidx.compose.koinViewModel
-import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
-import kotlin.getValue
 
 class MainActivity : ComponentActivity() {
-    private val loginViewModel: LoginViewModel by viewModel<LoginViewModel>()
-    private val prefsDataSource: PreferencesLocalDataSource by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        lifecycleScope.launch {
-            val authData = prefsDataSource.getAuthData()
-            Log.d("AUTH", authData.toString())
-            val userId = if (authData != null) {
-                loginViewModel.loginBackground(authData.login, authData.password)
-            } else null
-            setContent {
-                VidayTheme {
-                    val navController = rememberNavController()
-                    NavHost(
-                        navController = navController,
-                        startDestination = if (userId != null) {
-                            Navigation.createVideosRoute(
-                                userId = userId,
-                                playlistId = null
-                            )
-                        } else Navigation.LOGIN.route
-                    ) {
+        setContent {
+            VidayTheme {
+                val navController = rememberNavController()
+                NavHost(
+                    navController = navController,
+                    startDestination = Navigation.LOGIN.route
+                ) {
                         composable(Navigation.LOGIN.route) {
                             LoginScreen(
                                 vm = koinViewModel(),
@@ -179,7 +158,7 @@ class MainActivity : ComponentActivity() {
                         composable(Navigation.PROFILE.route) {
                             MainScreen(
                                 navController = navController,
-                                userId = userId
+                                userId = null
                             ) {
                                 ProfileScreen(
                                     vm = koinViewModel(),
@@ -192,4 +171,3 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-}

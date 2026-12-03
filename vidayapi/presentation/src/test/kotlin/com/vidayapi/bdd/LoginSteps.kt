@@ -1,12 +1,13 @@
 package com.vidayapi.bdd
 
+import com.vidayapi.service.CaptchaService
 import io.cucumber.java.en.When
 import io.cucumber.java.en.Then
 import org.assertj.core.api.Assertions.assertThat
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.OffsetDateTime
 
-/** Шаги входа по паролю, лимита попыток и блокировки. */
+/** Шаги входа по паролю, CAPTCHA, лимита попыток и блокировки. */
 class LoginSteps {
 
     @Autowired
@@ -14,6 +15,9 @@ class LoginSteps {
 
     @Autowired
     lateinit var http: BddHttpClient
+
+    @Autowired
+    lateinit var captchaService: CaptchaService
 
     @When("пользователь вводит верный пароль")
     fun loginWithCurrentPassword() {
@@ -35,6 +39,46 @@ class LoginSteps {
         val previous = context.previousPassword
             ?: error("Предыдущий пароль не зафиксирован")
         login(previous)
+    }
+
+    @When("пользователь вводит неверный пароль без капчи")
+    fun loginWithWrongPasswordWithoutCaptcha() {
+        context.captchaId = null
+        context.captchaAnswer = null
+        login(context.currentPassword + "-wrong")
+    }
+
+    @When("пользователь вводит неверный пароль с верной капчей")
+    fun loginWithWrongPasswordAndValidCaptcha() {
+        prepareCaptcha()
+        login(context.currentPassword + "-wrong")
+    }
+
+    @When("пользователь вводит неверный пароль с неверной капчей")
+    fun loginWithWrongPasswordAndInvalidCaptcha() {
+        prepareCaptcha()
+        context.captchaAnswer = "WRONG"
+        login(context.currentPassword + "-wrong")
+    }
+
+    @When("пользователь вводит верный пароль с верной капчей")
+    fun loginWithCurrentPasswordAndValidCaptcha() {
+        prepareCaptcha()
+        login(context.currentPassword)
+    }
+
+    @Then("сервер требует капчу")
+    fun captchaRequired() {
+        val response = context.requireResponse()
+        assertThat(response.status).isEqualTo(400)
+        assertThat(response.body.get("captchaRequired")?.booleanValue()).isTrue()
+    }
+
+    @Then("сервер требует капчу после неверного пароля")
+    fun captchaRequiredAfterWrongPassword() {
+        val response = context.requireResponse()
+        assertThat(response.status).isEqualTo(401)
+        assertThat(response.body.get("captchaRequired")?.booleanValue()).isTrue()
     }
 
     @Then("сервер требует второй фактор")
@@ -114,11 +158,25 @@ class LoginSteps {
         assertThat(response.status).isIn(401, 403)
     }
 
+    private fun prepareCaptcha() {
+        val creation = captchaService.createCaptcha(context.requireUser().username).getOrThrow()
+        context.captchaId = creation.captchaId
+        context.captchaAnswer = creation.answer
+    }
+
     private fun login(password: String) {
         val user = context.requireUser()
-        context.lastResponse = http.post(
-            "/api/auth/login",
-            mapOf("username" to user.username, "password" to password),
+        val body = mutableMapOf<String, Any>(
+            "username" to user.username,
+            "password" to password,
         )
+        context.captchaId?.let { body["captchaId"] = it }
+        context.captchaAnswer?.let { body["captchaAnswer"] = it }
+
+        // CAPTCHA одноразовая: после отправки не переиспользуем её.
+        context.captchaId = null
+        context.captchaAnswer = null
+
+        context.lastResponse = http.post("/api/auth/login", body)
     }
 }

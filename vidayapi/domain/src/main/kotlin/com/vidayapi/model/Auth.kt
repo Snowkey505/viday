@@ -46,6 +46,27 @@ data class AuthChallenge(
     val maxAttempts: Int,
     val expiresAt: OffsetDateTime,
     val consumedAt: OffsetDateTime? = null,
+    /** Когда код был отправлен последний раз (для cooldown повторной отправки). */
+    val lastSentAt: OffsetDateTime = OffsetDateTime.now(),
+    /** Сколько раз код уже переотправляли (защита от email-спама). */
+    val resendCount: Int = 0,
+)
+
+/**
+ * CAPTCHA для защиты от перебора паролей.
+ *
+ * В БД хранится только BCrypt-хеш ответа; картинка генерируется на лету и
+ * отдаётся клиенту один раз. CAPTCHA привязана к нормализованному username,
+ * поэтому её нельзя переиспользовать для другого аккаунта.
+ */
+data class AuthCaptcha(
+    val id: UUID,
+    val usernameNormalized: String,
+    val answerHash: String,
+    val attempts: Int,
+    val maxAttempts: Int,
+    val expiresAt: OffsetDateTime,
+    val consumedAt: OffsetDateTime? = null,
 )
 
 /** Состояние счётчика неудачных попыток после очередной ошибки пароля. */

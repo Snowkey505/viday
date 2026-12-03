@@ -13,6 +13,7 @@ sealed class Error : RuntimeException() {
     object AlreadyExists : Error()
     object InvalidInput : Error()
     object StorageFailure : Error()
+    object EmailDeliveryFailed : Error()
     data class ValidationFailed(val details: String) : Error()
     object UserAlreadyFollowed : Error()
     object CannotFollowSelf : Error()

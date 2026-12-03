@@ -1,6 +1,7 @@
 package com.vidayapi.port
 
 import com.vidayapi.model.AuthAccount
+import com.vidayapi.model.AuthCaptcha
 import com.vidayapi.model.AuthChallenge
 import com.vidayapi.model.AuthChallengePurpose
 import com.vidayapi.model.AccountLockState
@@ -37,4 +38,30 @@ interface AuthRepository {
     fun findLatestChallenge(userId: Int, purpose: AuthChallengePurpose): Result<AuthChallenge?>
     fun incrementChallengeAttempts(id: UUID): Result<Int>
     fun consumeChallenge(id: UUID, consumedAt: OffsetDateTime): Result<Unit>
+
+    /**
+     * Заменяет код у существующего challenge (повторная отправка).
+     * Сбрасывает счётчик неверных вводов и продлевает срок жизни.
+     */
+    fun updateChallengeCode(
+        id: UUID,
+        codeHash: String,
+        attempts: Int,
+        expiresAt: OffsetDateTime,
+        lastSentAt: OffsetDateTime,
+        resendCount: Int,
+    ): Result<Unit>
+
+    /** Помечает все активные challenge пользователя как использованные. */
+    fun invalidateActiveChallenges(
+        userId: Int,
+        purpose: AuthChallengePurpose,
+        consumedAt: OffsetDateTime,
+    ): Result<Unit>
+
+    fun createCaptcha(captcha: AuthCaptcha): Result<Unit>
+    fun findCaptcha(id: UUID): Result<AuthCaptcha?>
+    fun incrementCaptchaAttempts(id: UUID): Result<Int>
+    fun consumeCaptcha(id: UUID, consumedAt: OffsetDateTime): Result<Unit>
+    fun invalidateActiveCaptchas(usernameNormalized: String, consumedAt: OffsetDateTime): Result<Unit>
 }

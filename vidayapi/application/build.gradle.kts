@@ -16,6 +16,9 @@ repositories {
 dependencies {
     implementation(project(":domain"))
     implementation("io.arrow-kt:arrow-core:1.2.4")
+    // ЛР5: реальная OTP-библиотека (RFC 6238 / HOTP RFC 4226), а не «свой» генератор.
+    // Коды и секреты не хранятся в исходниках; в БД уходит только BCrypt-хеш кода.
+    implementation("dev.samstevens.totp:totp:1.7.1")
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("io.jsonwebtoken:jjwt-api:0.11.5")
     implementation("io.jsonwebtoken:jjwt-impl:0.11.5")

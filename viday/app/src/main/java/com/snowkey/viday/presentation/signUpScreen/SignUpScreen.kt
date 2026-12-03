@@ -1,5 +1,6 @@
 package com.snowkey.viday.presentation.signUpScreen
 
+import android.util.Patterns
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.snowkey.viday.R
 import com.snowkey.viday.model.Navigation
+import com.snowkey.viday.presentation.loginScreen.TwoFactorForm
+import com.snowkey.viday.presentation.signUpScreen.components.EmailInputField
 import com.snowkey.viday.presentation.signUpScreen.components.PasswordInputField
 import com.snowkey.viday.presentation.signUpScreen.components.PasswordRequirementsDialog
 import com.snowkey.viday.presentation.signUpScreen.components.UsernameInputField
@@ -57,8 +60,12 @@ fun SignUpScreen(
 ) {
     val state by vm.uiState.collectAsState()
     val username by vm.usernameField.collectAsStateWithLifecycle()
+    val email by vm.emailField.collectAsStateWithLifecycle()
     val password by vm.passwordField.collectAsStateWithLifecycle()
+    val twoFactorCode by vm.twoFactorCodeField.collectAsStateWithLifecycle()
     val showPasswordDialog by vm.showPasswordDialog.collectAsStateWithLifecycle()
+    val resendSeconds by vm.resendSeconds.collectAsStateWithLifecycle()
+    val snackbarMessage by vm.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val actionLabelText = stringResource(R.string.repeat)
@@ -74,12 +81,20 @@ fun SignUpScreen(
                 duration = SnackbarDuration.Short
             )
             when (result) {
-                SnackbarResult.ActionPerformed -> {
-                    errorState.onRepeat.invoke()
-                }
-
+                SnackbarResult.ActionPerformed -> errorState.onRepeat.invoke()
                 SnackbarResult.Dismissed -> {}
             }
+        }
+    }
+
+    val transientMessage = snackbarMessage?.let { stringResource(it) }
+    LaunchedEffect(snackbarMessage, transientMessage) {
+        if (transientMessage != null) {
+            snackbarHostState.showSnackbar(
+                message = transientMessage,
+                duration = SnackbarDuration.Short
+            )
+            vm.consumeSnackbarMessage()
         }
     }
 
@@ -87,9 +102,7 @@ fun SignUpScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState
-            ) { snackbarData ->
+            SnackbarHost(hostState = snackbarHostState) { snackbarData ->
                 Snackbar(
                     snackbarData = snackbarData,
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -103,14 +116,27 @@ fun SignUpScreen(
             SignUpScreenContent(
                 state = state,
                 username = username,
+                email = email,
                 password = password,
+                twoFactorCode = twoFactorCode,
+                resendSeconds = resendSeconds,
                 showPasswordDialog = showPasswordDialog,
                 onUsernameChange = vm::updateUsername,
+                onEmailChange = vm::updateEmail,
                 onPasswordChange = vm::updatePassword,
+                onTwoFactorCodeChange = vm::updateTwoFactorCode,
                 onSignUpClick = vm::signUp,
+                onVerifyTwoFactorClick = vm::verifyTwoFactor,
+                onResendTwoFactorClick = vm::resendTwoFactor,
                 onTogglePasswordDialog = vm::togglePasswordDialog,
                 toLogin = { navController.navigate(Navigation.LOGIN.route) },
-                onDone = { navController.navigate(Navigation.VIDEOS.route) }
+                onDone = { userId ->
+                    navController.navigate(
+                        Navigation.createVideosRoute(userId = userId, playlistId = null)
+                    ) {
+                        popUpTo(Navigation.SIGNUP.route) { inclusive = true }
+                    }
+                }
             )
         }
     }
@@ -120,33 +146,53 @@ fun SignUpScreen(
 fun SignUpScreenContent(
     state: SignUpUiState,
     username: String,
+    email: String,
     password: String,
+    twoFactorCode: String,
+    resendSeconds: Int,
     showPasswordDialog: Boolean,
     onUsernameChange: (String) -> Unit,
+    onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
+    onTwoFactorCodeChange: (String) -> Unit,
     onSignUpClick: () -> Unit,
+    onVerifyTwoFactorClick: (String) -> Unit,
+    onResendTwoFactorClick: (String) -> Unit,
     onTogglePasswordDialog: () -> Unit,
     toLogin: () -> Unit,
-    onDone: () -> Unit
+    onDone: (Long?) -> Unit
 ) {
     when (state) {
-        is SignUpUiState.Loading -> {
-            SignUpLoading()
-        }
+        is SignUpUiState.Loading -> SignUpLoading()
 
         is SignUpUiState.Success -> {
             LaunchedEffect(Unit) {
-                onDone()
+                onDone(state.userId)
             }
+        }
+
+        is SignUpUiState.TwoFactorRequired -> {
+            TwoFactorForm(
+                emailMasked = state.emailMasked,
+                code = twoFactorCode,
+                resendSeconds = resendSeconds,
+                onCodeChange = onTwoFactorCodeChange,
+                onVerifyClick = { onVerifyTwoFactorClick(state.challengeId) },
+                onResendClick = { onResendTwoFactorClick(state.challengeId) },
+                onBackClick = toLogin,
+                isLoading = false
+            )
         }
 
         else -> {
             SignUpForm(
                 username = username,
+                email = email,
                 password = password,
                 showPasswordDialog = showPasswordDialog,
                 isLoading = state is SignUpUiState.Loading,
                 onUsernameChange = onUsernameChange,
+                onEmailChange = onEmailChange,
                 onPasswordChange = onPasswordChange,
                 onSignUpClick = onSignUpClick,
                 toLogin = toLogin,
@@ -169,15 +215,19 @@ fun SignUpLoading() {
 @Composable
 fun SignUpForm(
     username: String,
+    email: String,
     password: String,
     showPasswordDialog: Boolean = false,
     isLoading: Boolean = false,
     onUsernameChange: (String) -> Unit = {},
+    onEmailChange: (String) -> Unit = {},
     onPasswordChange: (String) -> Unit = {},
     onSignUpClick: () -> Unit = {},
     toLogin: () -> Unit = {},
     onTogglePasswordDialog: () -> Unit = {}
 ) {
+    val isEmailValid = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -199,8 +249,7 @@ fun SignUpForm(
                 verticalArrangement = Arrangement.spacedBy(30.dp)
             ) {
                 Image(
-                    modifier = Modifier
-                        .size(120.dp),
+                    modifier = Modifier.size(120.dp),
                     painter = painterResource(id = R.drawable.logo),
                     contentDescription = stringResource(R.string.app_name)
                 )
@@ -217,6 +266,22 @@ fun SignUpForm(
                     username = username,
                     onUsernameChange = onUsernameChange,
                     isLoading = isLoading
+                )
+
+                EmailInputField(
+                    email = email,
+                    onEmailChange = onEmailChange,
+                    isLoading = isLoading
+                )
+
+                Text(
+                    text = stringResource(R.string.email_2fa_hint),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 6.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center
                 )
 
                 PasswordInputField(
@@ -256,7 +321,10 @@ fun SignUpForm(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),
-                    enabled = username.isNotBlank() && password.length >= 6 && !isLoading,
+                    enabled = username.isNotBlank() &&
+                        isEmailValid &&
+                        password.length >= 8 &&
+                        !isLoading,
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     if (isLoading) {
@@ -297,16 +365,15 @@ fun SignUpForm(
 @Composable
 fun SignUpEmptyFormPreview() {
     VidayTheme(dynamicColor = false, darkTheme = false) {
-        SignUpForm(username = "", password = "")
+        SignUpForm(username = "", email = "", password = "")
     }
 }
-
 
 @Preview
 @Composable
 fun SignUpEmptyFormPreviewDark() {
     VidayTheme(dynamicColor = false, darkTheme = true) {
-        SignUpForm(username = "", password = "")
+        SignUpForm(username = "", email = "", password = "")
     }
 }
 
@@ -314,15 +381,14 @@ fun SignUpEmptyFormPreviewDark() {
 @Composable
 fun SignUpFormPreview() {
     VidayTheme(dynamicColor = false, darkTheme = false) {
-        SignUpForm(username = "ps", password = "12345678")
+        SignUpForm(username = "ps", email = "ps@example.com", password = "12345678")
     }
 }
-
 
 @Preview
 @Composable
 fun SignUpFormPreviewDark() {
     VidayTheme(dynamicColor = false, darkTheme = true) {
-        SignUpForm(username = "ps", password = "12345678")
+        SignUpForm(username = "ps", email = "ps@example.com", password = "12345678")
     }
 }

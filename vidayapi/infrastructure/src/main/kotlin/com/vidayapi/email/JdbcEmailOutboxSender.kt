@@ -8,6 +8,7 @@ import com.vidayapi.model.right
 import com.vidayapi.port.EmailSenderPort
 import com.vidayapi.port.VerificationEmail
 import org.slf4j.LoggerFactory
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
@@ -23,6 +24,11 @@ import org.springframework.stereotype.Component
  * [EmailSenderPort] при этом не меняется. Код в лог НЕ пишется.
  */
 @Component
+@ConditionalOnProperty(
+    name = ["viday.auth.email.provider"],
+    havingValue = "outbox",
+    matchIfMissing = true,
+)
 class JdbcEmailOutboxSender(
     private val jdbcTemplate: JdbcTemplate,
 ) : EmailSenderPort {
