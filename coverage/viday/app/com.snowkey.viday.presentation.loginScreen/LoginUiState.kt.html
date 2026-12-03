@@ -3,13 +3,44 @@
 import androidx.annotation.StringRes
 
 sealed class LoginUiState {
-<span class="nc" id="L6">    object Idle : LoginUiState()</span>
-<span class="nc" id="L7">    object Loading : LoginUiState()</span>
+<span class="fc" id="L6">    object Idle : LoginUiState()</span>
+<span class="fc" id="L7">    object Loading : LoginUiState()</span>
 <span class="nc" id="L8">    data class Success(val userId: Long) : LoginUiState()</span>
 
-<span class="nc" id="L10">    data class Error(</span>
-<span class="nc" id="L11">        @StringRes val messageResId: Int,</span>
-<span class="nc" id="L12">        val onRepeat: () -&gt; Unit = {}</span>
-<span class="nc" id="L13">    ) : LoginUiState()</span>
+<span class="nc" id="L10">    data class TwoFactorRequired(</span>
+<span class="nc" id="L11">        val challengeId: String,</span>
+<span class="nc" id="L12">        val channel: String,</span>
+<span class="nc" id="L13">        val emailMasked: String,</span>
+<span class="nc" id="L14">        val resendAvailableInSeconds: Int = 60,</span>
+<span class="nc" id="L15">        val codeExpiresInSeconds: Int = 300</span>
+<span class="nc" id="L16">    ) : LoginUiState()</span>
+
+    /**
+     * После трёх неверных паролей backend требует CAPTCHA.
+     * [imageBase64] — PNG без data-URI, декодируется в UI.
+     */
+<span class="pc" id="L22">    data class CaptchaRequired(</span>
+<span class="pc" id="L23">        val captchaId: String,</span>
+<span class="fc" id="L24">        val imageBase64: String,</span>
+<span class="pc" id="L25">        @StringRes val messageResId: Int? = null,</span>
+<span class="pc" id="L26">        val attemptsRemaining: Int? = null</span>
+<span class="pc" id="L27">    ) : LoginUiState()</span>
+
+<span class="nc" id="L29">    data class PasswordChangeRequired(</span>
+<span class="nc" id="L30">        val token: String</span>
+<span class="nc" id="L31">    ) : LoginUiState()</span>
+
+<span class="nc" id="L33">    data class AccountLocked(</span>
+<span class="nc" id="L34">        val lockedUntil: String</span>
+<span class="nc" id="L35">    ) : LoginUiState()</span>
+
+<span class="nc" id="L37">    data class InvalidCredentials(</span>
+<span class="nc" id="L38">        val attemptsRemaining: Int</span>
+<span class="nc" id="L39">    ) : LoginUiState()</span>
+
+<span class="nc" id="L41">    data class Error(</span>
+<span class="nc" id="L42">        @StringRes val messageResId: Int,</span>
+<span class="nc" id="L43">        val onRepeat: () -&gt; Unit = {}</span>
+<span class="nc" id="L44">    ) : LoginUiState()</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,69 +1,298 @@
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthRepositoryImpl.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">data</a> &gt; <a href="index.source.html" class="el_package">com.snowkey.viday.repository</a> &gt; <span class="el_source">AuthRepositoryImpl.kt</span></div><h1>AuthRepositoryImpl.kt</h1><pre class="source lang-java linenums">package com.snowkey.viday.repository
 
+import com.google.gson.Gson
 import com.snowkey.viday.api.ApiService
 import com.snowkey.viday.api.TokenManager
 import com.snowkey.viday.api.requests.LoginRequest
+import com.snowkey.viday.api.requests.PasswordChangeRequest
+import com.snowkey.viday.api.requests.PasswordRecoveryConfirmRequest
+import com.snowkey.viday.api.requests.PasswordRecoveryRequest
+import com.snowkey.viday.api.requests.ResendTwoFactorRequest
 import com.snowkey.viday.api.requests.SignUpRequest
+import com.snowkey.viday.api.requests.VerifyTwoFactorRequest
+import com.snowkey.viday.api.responses.AccountLockedResponse
+import com.snowkey.viday.api.responses.InvalidCredentialsResponse
+import com.snowkey.viday.api.responses.LoginResponse
+import com.snowkey.viday.api.responses.ResendTwoFactorResponse
 import com.snowkey.viday.model.AuthError
 import com.snowkey.viday.model.AuthResult
+import com.snowkey.viday.model.CaptchaResult
 import retrofit2.HttpException
 import java.io.IOException
 
-<span class="nc" id="L12">class AuthRepositoryImpl(</span>
-<span class="nc" id="L13">    private val apiService: ApiService,</span>
-<span class="nc" id="L14">    private val tokenManager: TokenManager</span>
+<span class="nc" id="L23">class AuthRepositoryImpl(</span>
+<span class="nc" id="L24">    private val apiService: ApiService,</span>
+<span class="nc" id="L25">    private val tokenManager: TokenManager</span>
 ) : AuthRepository {
+<span class="nc" id="L27">    private val gson = Gson()</span>
 
-<span class="nc" id="L17">    override suspend fun login(login: String, password: String): AuthResult {</span>
-<span class="nc" id="L18">        return try {</span>
-<span class="nc" id="L19">            val response = apiService.login(LoginRequest(login, password))</span>
-<span class="nc" id="L20">            tokenManager.saveToken(response.token)</span>
-<span class="nc" id="L21">            AuthResult(</span>
-<span class="nc" id="L22">                error = AuthError.OK,</span>
-<span class="nc" id="L23">                userId = tokenManager.getUserId(),</span>
-<span class="nc" id="L24">                userName = login</span>
+<span class="nc" id="L29">    override suspend fun login(</span>
+        login: String,
+        password: String,
+        captchaId: String?,
+        captchaAnswer: String?
+    ): AuthResult {
+<span class="nc" id="L35">        return try {</span>
+<span class="nc" id="L36">            val response = apiService.login(</span>
+<span class="nc" id="L37">                LoginRequest(</span>
+<span class="nc" id="L38">                    username = login,</span>
+<span class="nc" id="L39">                    password = password,</span>
+<span class="nc" id="L40">                    captchaId = captchaId,</span>
+<span class="nc" id="L41">                    captchaAnswer = captchaAnswer</span>
+                )
             )
-<span class="nc" id="L26">        } catch (e: HttpException) {</span>
-<span class="nc bnc" id="L27" title="All 2 branches missed.">            if (e.code() == 401) {</span>
-<span class="nc" id="L28">                AuthResult(error = AuthError.INVALID_CREDENTIALS)</span>
-            } else {
-<span class="nc" id="L30">                AuthResult(error = AuthError.SERVER_ERROR)</span>
+<span class="nc" id="L44">            val body = response.body()</span>
+<span class="nc bnc" id="L45" title="All 7 branches missed.">            when (response.code()) {</span>
+<span class="nc" id="L46">                200 -&gt; when {</span>
+<span class="nc bnc" id="L47" title="All 8 branches missed.">                    !body?.token.isNullOrBlank() -&gt; {</span>
+<span class="nc" id="L48">                        tokenManager.saveToken(body!!.token!!)</span>
+<span class="nc" id="L49">                        AuthResult(</span>
+<span class="nc" id="L50">                            error = AuthError.OK,</span>
+<span class="nc" id="L51">                            userId = tokenManager.getUserId(),</span>
+<span class="nc" id="L52">                            userName = login</span>
+                        )
+                    }
+
+<span class="nc bnc" id="L56" title="All 8 branches missed.">                    !body?.passwordChangeToken.isNullOrBlank() -&gt; AuthResult(</span>
+<span class="nc" id="L57">                        error = AuthError.PASSWORD_CHANGE_REQUIRED,</span>
+<span class="nc" id="L58">                        passwordChangeToken = body!!.passwordChangeToken</span>
+                    )
+
+<span class="nc" id="L61">                    else -&gt; AuthResult(error = AuthError.SERVER_ERROR)</span>
+                }
+
+<span class="nc" id="L64">                202 -&gt; AuthResult(</span>
+<span class="nc" id="L65">                    error = AuthError.TWO_FACTOR_REQUIRED,</span>
+<span class="nc bnc" id="L66" title="All 2 branches missed.">                    challengeId = body?.challengeId,</span>
+<span class="nc bnc" id="L67" title="All 2 branches missed.">                    channel = body?.channel,</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">                    emailMasked = body?.emailMasked,</span>
+<span class="nc bnc" id="L69" title="All 4 branches missed.">                    resendAvailableInSeconds = body?.resendAvailableInSeconds ?: 60,</span>
+<span class="nc bnc" id="L70" title="All 4 branches missed.">                    codeExpiresInSeconds = body?.codeExpiresInSeconds ?: 300</span>
+                )
+
+<span class="nc bnc" id="L73" title="All 2 branches missed.">                400 -&gt; parseCaptchaOrValidation(response.errorBody()?.string())</span>
+<span class="nc bnc" id="L74" title="All 2 branches missed.">                401 -&gt; parseInvalidCredentials(response.errorBody()?.string())</span>
+<span class="nc bnc" id="L75" title="All 2 branches missed.">                423 -&gt; parseLocked(response.errorBody()?.string())</span>
+<span class="nc" id="L76">                502 -&gt; AuthResult(error = AuthError.EMAIL_DELIVERY_FAILED)</span>
+<span class="nc" id="L77">                else -&gt; AuthResult(error = AuthError.SERVER_ERROR)</span>
             }
-<span class="nc" id="L32">        } catch (e: IOException) {</span>
-<span class="nc" id="L33">            AuthResult(error = AuthError.NETWORK_ERROR)</span>
-<span class="nc" id="L34">        } catch (e: Exception) {</span>
-<span class="nc" id="L35">            AuthResult(error = AuthError.UNKNOWN_ERROR)</span>
+<span class="nc" id="L79">        } catch (e: HttpException) {</span>
+<span class="nc" id="L80">            handleHttpException(e)</span>
+<span class="nc" id="L81">        } catch (e: IOException) {</span>
+<span class="nc" id="L82">            AuthResult(error = AuthError.NETWORK_ERROR)</span>
+<span class="nc" id="L83">        } catch (e: Exception) {</span>
+<span class="nc" id="L84">            AuthResult(error = AuthError.UNKNOWN_ERROR)</span>
         }
     }
 
-<span class="nc" id="L39">    override suspend fun signup(username: String, password: String): AuthResult {</span>
-<span class="nc" id="L40">        return try {</span>
-<span class="nc" id="L41">            val response = apiService.register(SignUpRequest(username, password))</span>
-<span class="nc" id="L42">            val loginResult = login(username, password)</span>
-<span class="nc" id="L43">            AuthResult(</span>
-<span class="nc" id="L44">                error = AuthError.OK,</span>
-<span class="nc" id="L45">                userId = response.id.toLong(),</span>
-<span class="nc" id="L46">                userName = response.username</span>
-            )
-<span class="nc" id="L48">        } catch (e: HttpException) {</span>
-<span class="nc bnc" id="L49" title="All 2 branches missed.">            if (e.code() == 409) {</span>
-<span class="nc" id="L50">                AuthResult(error = AuthError.INVALID_CREDENTIALS)</span>
+<span class="nc" id="L88">    override suspend fun getCaptcha(username: String): CaptchaResult {</span>
+<span class="nc" id="L89">        return try {</span>
+<span class="nc" id="L90">            val response = apiService.getCaptcha(username)</span>
+<span class="nc" id="L91">            val body = response.body()</span>
+<span class="nc bnc" id="L92" title="All 4 branches missed.">            if (response.isSuccessful &amp;&amp; body != null) {</span>
+<span class="nc" id="L93">                CaptchaResult(</span>
+<span class="nc" id="L94">                    error = AuthError.OK,</span>
+<span class="nc" id="L95">                    captchaId = body.captchaId,</span>
+<span class="nc" id="L96">                    imageBase64 = body.imageBase64,</span>
+<span class="nc" id="L97">                    expiresInSeconds = body.expiresInSeconds</span>
+                )
             } else {
-<span class="nc" id="L52">                AuthResult(error = AuthError.SERVER_ERROR)</span>
+<span class="nc" id="L100">                CaptchaResult(error = AuthError.SERVER_ERROR)</span>
             }
-<span class="nc" id="L54">        } catch (e: IOException) {</span>
-<span class="nc" id="L55">            AuthResult(error = AuthError.NETWORK_ERROR)</span>
-<span class="nc" id="L56">        } catch (e: Exception) {</span>
-<span class="nc" id="L57">            AuthResult(error = AuthError.UNKNOWN_ERROR)</span>
+<span class="nc" id="L102">        } catch (e: IOException) {</span>
+<span class="nc" id="L103">            CaptchaResult(error = AuthError.NETWORK_ERROR)</span>
+<span class="nc" id="L104">        } catch (e: Exception) {</span>
+<span class="nc" id="L105">            CaptchaResult(error = AuthError.UNKNOWN_ERROR)</span>
+        }
+    }
+
+<span class="nc" id="L109">    override suspend fun resendTwoFactor(challengeId: String): AuthResult {</span>
+<span class="nc" id="L110">        return try {</span>
+<span class="nc" id="L111">            val response = apiService.resendTwoFactor(ResendTwoFactorRequest(challengeId))</span>
+<span class="nc" id="L112">            val body = response.body()</span>
+<span class="nc bnc" id="L113" title="All 5 branches missed.">            when (response.code()) {</span>
+<span class="nc" id="L114">                202 -&gt; AuthResult(</span>
+<span class="nc" id="L115">                    error = AuthError.OK,</span>
+<span class="nc bnc" id="L116" title="All 4 branches missed.">                    challengeId = body?.challengeId ?: challengeId,</span>
+<span class="nc bnc" id="L117" title="All 2 branches missed.">                    emailMasked = body?.emailMasked,</span>
+<span class="nc bnc" id="L118" title="All 4 branches missed.">                    resendAvailableInSeconds = body?.resendAvailableInSeconds ?: 60,</span>
+<span class="nc bnc" id="L119" title="All 4 branches missed.">                    codeExpiresInSeconds = body?.codeExpiresInSeconds ?: 300</span>
+                )
+
+                429 -&gt; {
+<span class="nc bnc" id="L123" title="All 2 branches missed.">                    val parsed = parseResendBody(response.errorBody()?.string())</span>
+<span class="nc" id="L124">                    AuthResult(</span>
+<span class="nc" id="L125">                        error = AuthError.RESEND_TOO_SOON,</span>
+<span class="nc bnc" id="L126" title="All 4 branches missed.">                        retryAfterSeconds = parsed?.retryAfterSeconds ?: 60</span>
+                    )
+                }
+
+<span class="nc" id="L130">                400 -&gt; AuthResult(error = AuthError.CHALLENGE_EXPIRED)</span>
+<span class="nc" id="L131">                502 -&gt; AuthResult(error = AuthError.EMAIL_DELIVERY_FAILED)</span>
+<span class="nc" id="L132">                else -&gt; AuthResult(error = AuthError.SERVER_ERROR)</span>
+            }
+<span class="nc" id="L134">        } catch (e: HttpException) {</span>
+<span class="nc" id="L135">            handleHttpException(e)</span>
+<span class="nc" id="L136">        } catch (e: IOException) {</span>
+<span class="nc" id="L137">            AuthResult(error = AuthError.NETWORK_ERROR)</span>
+<span class="nc" id="L138">        } catch (e: Exception) {</span>
+<span class="nc" id="L139">            AuthResult(error = AuthError.UNKNOWN_ERROR)</span>
+        }
+    }
+
+<span class="nc" id="L143">    override suspend fun verifyTwoFactor(challengeId: String, code: String): AuthResult {</span>
+<span class="nc" id="L144">        return try {</span>
+<span class="nc" id="L145">            val response = apiService.verifyTwoFactor(VerifyTwoFactorRequest(challengeId, code))</span>
+<span class="nc" id="L146">            val body = response.body()</span>
+<span class="nc bnc" id="L147" title="All 4 branches missed.">            when (response.code()) {</span>
+<span class="nc" id="L148">                200 -&gt; when {</span>
+<span class="nc bnc" id="L149" title="All 8 branches missed.">                    !body?.token.isNullOrBlank() -&gt; {</span>
+<span class="nc" id="L150">                        tokenManager.saveToken(body!!.token!!)</span>
+<span class="nc" id="L151">                        AuthResult(error = AuthError.OK, userId = tokenManager.getUserId())</span>
+                    }
+
+<span class="nc bnc" id="L154" title="All 8 branches missed.">                    !body?.passwordChangeToken.isNullOrBlank() -&gt; AuthResult(</span>
+<span class="nc" id="L155">                        error = AuthError.PASSWORD_CHANGE_REQUIRED,</span>
+<span class="nc" id="L156">                        passwordChangeToken = body!!.passwordChangeToken</span>
+                    )
+
+<span class="nc" id="L159">                    else -&gt; AuthResult(error = AuthError.SERVER_ERROR)</span>
+                }
+
+<span class="nc" id="L162">                400 -&gt; AuthResult(error = AuthError.CHALLENGE_EXPIRED)</span>
+<span class="nc bnc" id="L163" title="All 2 branches missed.">                401 -&gt; parseInvalidCredentials(response.errorBody()?.string())</span>
+<span class="nc" id="L164">                else -&gt; AuthResult(error = AuthError.SERVER_ERROR)</span>
+            }
+<span class="nc" id="L166">        } catch (e: HttpException) {</span>
+<span class="nc" id="L167">            handleHttpException(e)</span>
+<span class="nc" id="L168">        } catch (e: IOException) {</span>
+<span class="nc" id="L169">            AuthResult(error = AuthError.NETWORK_ERROR)</span>
+<span class="nc" id="L170">        } catch (e: Exception) {</span>
+<span class="nc" id="L171">            AuthResult(error = AuthError.UNKNOWN_ERROR)</span>
+        }
+    }
+
+    private fun parseCaptchaOrValidation(errorBody: String?): AuthResult {
+<span class="nc bnc" id="L176" title="All 2 branches missed.">        val parsed = errorBody?.let {</span>
+<span class="nc bnc" id="L177" title="All 2 branches missed.">            runCatching { gson.fromJson(it, InvalidCredentialsResponse::class.java) }.getOrNull()</span>
+        }
+<span class="nc bnc" id="L179" title="All 6 branches missed.">        return if (parsed?.captchaRequired == true) {</span>
+<span class="nc" id="L180">            AuthResult(</span>
+<span class="nc" id="L181">                error = AuthError.CAPTCHA_REQUIRED,</span>
+<span class="nc" id="L182">                attemptsRemaining = parsed.attemptsRemaining,</span>
+<span class="nc" id="L183">                captchaRequired = true</span>
+            )
+        } else {
+<span class="nc" id="L186">            AuthResult(error = AuthError.VALIDATION_ERROR)</span>
+        }
+    }
+
+    private fun parseInvalidCredentials(errorBody: String?): AuthResult {
+<span class="nc bnc" id="L191" title="All 2 branches missed.">        val parsed = errorBody?.let {</span>
+<span class="nc bnc" id="L192" title="All 2 branches missed.">            runCatching { gson.fromJson(it, InvalidCredentialsResponse::class.java) }.getOrNull()</span>
+        }
+        // Третий неверный пароль backend помечает captchaRequired=true:
+        // клиент сразу показывает CAPTCHA, не дожидаясь четвёртой попытки.
+<span class="nc bnc" id="L196" title="All 6 branches missed.">        return if (parsed?.captchaRequired == true) {</span>
+<span class="nc" id="L197">            AuthResult(</span>
+<span class="nc" id="L198">                error = AuthError.CAPTCHA_REQUIRED,</span>
+<span class="nc" id="L199">                attemptsRemaining = parsed.attemptsRemaining,</span>
+<span class="nc" id="L200">                captchaRequired = true</span>
+            )
+        } else {
+<span class="nc" id="L203">            AuthResult(</span>
+<span class="nc" id="L204">                error = AuthError.INVALID_CREDENTIALS,</span>
+<span class="nc bnc" id="L205" title="All 2 branches missed.">                attemptsRemaining = parsed?.attemptsRemaining</span>
+            )
+        }
+    }
+
+    private fun parseLocked(errorBody: String?): AuthResult {
+<span class="nc bnc" id="L211" title="All 2 branches missed.">        val lockedUntil = errorBody?.let {</span>
+<span class="nc bnc" id="L212" title="All 2 branches missed.">            runCatching { gson.fromJson(it, AccountLockedResponse::class.java).lockedUntil }.getOrNull()</span>
+        }
+<span class="nc" id="L214">        return AuthResult(error = AuthError.ACCOUNT_LOCKED, lockedUntil = lockedUntil)</span>
+    }
+
+    private fun parseResendBody(errorBody: String?): ResendTwoFactorResponse? =
+<span class="nc bnc" id="L218" title="All 2 branches missed.">        errorBody?.let {</span>
+<span class="nc bnc" id="L219" title="All 2 branches missed.">            runCatching { gson.fromJson(it, ResendTwoFactorResponse::class.java) }.getOrNull()</span>
+<span class="nc" id="L220">        }</span>
+
+    private fun handleHttpException(e: HttpException): AuthResult {
+<span class="nc bnc" id="L223" title="All 4 branches missed.">        val errorBody = e.response()?.errorBody()?.string()</span>
+<span class="nc bnc" id="L224" title="All 6 branches missed.">        return when (e.code()) {</span>
+<span class="nc" id="L225">            400 -&gt; AuthResult(error = AuthError.CHALLENGE_EXPIRED)</span>
+<span class="nc" id="L226">            401 -&gt; parseInvalidCredentials(errorBody)</span>
+<span class="nc" id="L227">            423 -&gt; parseLocked(errorBody)</span>
+<span class="nc" id="L228">            429 -&gt; AuthResult(</span>
+<span class="nc" id="L229">                error = AuthError.RESEND_TOO_SOON,</span>
+<span class="nc bnc" id="L230" title="All 4 branches missed.">                retryAfterSeconds = parseResendBody(errorBody)?.retryAfterSeconds ?: 60</span>
+            )
+<span class="nc" id="L232">            502 -&gt; AuthResult(error = AuthError.EMAIL_DELIVERY_FAILED)</span>
+<span class="nc" id="L233">            else -&gt; AuthResult(error = AuthError.SERVER_ERROR)</span>
+        }
+    }
+
+    override suspend fun changePassword(token: String, newPassword: String): Boolean {
+<span class="nc" id="L238">        return try {</span>
+<span class="nc" id="L239">            apiService.changePassword(PasswordChangeRequest(token, newPassword))</span>
+<span class="nc" id="L240">            true</span>
+<span class="nc" id="L241">        } catch (e: Exception) {</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">            false</span>
+        }
+    }
+
+    override suspend fun requestRecovery(username: String): Boolean {
+<span class="nc" id="L247">        return try {</span>
+<span class="nc" id="L248">            apiService.requestRecovery(PasswordRecoveryRequest(username))</span>
+<span class="nc" id="L249">            true</span>
+<span class="nc" id="L250">        } catch (e: Exception) {</span>
+<span class="nc bnc" id="L251" title="All 2 branches missed.">            false</span>
+        }
+    }
+
+    override suspend fun confirmRecovery(username: String, code: String, newPassword: String): Boolean {
+<span class="nc" id="L256">        return try {</span>
+<span class="nc" id="L257">            apiService.confirmRecovery(PasswordRecoveryConfirmRequest(username, code, newPassword))</span>
+<span class="nc" id="L258">            true</span>
+<span class="nc" id="L259">        } catch (e: Exception) {</span>
+<span class="nc bnc" id="L260" title="All 2 branches missed.">            false</span>
+        }
+    }
+
+<span class="nc" id="L264">    override suspend fun signup(username: String, password: String, email: String?): AuthResult {</span>
+<span class="nc" id="L265">        return try {</span>
+<span class="nc bnc" id="L266" title="All 2 branches missed.">            val registered = apiService.register(SignUpRequest(username, password, email.orEmpty()))</span>
+<span class="nc" id="L267">            val loginResult = login(username, password)</span>
+<span class="nc bnc" id="L268" title="All 2 branches missed.">            if (loginResult.error == AuthError.OK) {</span>
+<span class="nc" id="L269">                loginResult.copy(</span>
+<span class="nc" id="L270">                    userId = registered.id,</span>
+<span class="nc" id="L271">                    userName = registered.username</span>
+                )
+            } else {
+<span class="nc" id="L274">                loginResult</span>
+            }
+<span class="nc" id="L276">        } catch (e: HttpException) {</span>
+<span class="nc bnc" id="L277" title="All 4 branches missed.">            when (e.code()) {</span>
+<span class="nc" id="L278">                409 -&gt; AuthResult(error = AuthError.USER_ALREADY_EXISTS)</span>
+<span class="nc" id="L279">                400 -&gt; AuthResult(error = AuthError.VALIDATION_ERROR)</span>
+<span class="nc" id="L280">                502 -&gt; AuthResult(error = AuthError.EMAIL_DELIVERY_FAILED)</span>
+<span class="nc" id="L281">                else -&gt; AuthResult(error = AuthError.SERVER_ERROR)</span>
+            }
+<span class="nc" id="L283">        } catch (e: IOException) {</span>
+<span class="nc" id="L284">            AuthResult(error = AuthError.NETWORK_ERROR)</span>
+<span class="nc" id="L285">        } catch (e: Exception) {</span>
+<span class="nc" id="L286">            AuthResult(error = AuthError.UNKNOWN_ERROR)</span>
         }
     }
 
     override fun logout() {
-<span class="nc" id="L62">        tokenManager.clearToken()</span>
-<span class="nc" id="L63">    }</span>
+<span class="nc" id="L291">        tokenManager.clearToken()</span>
+<span class="nc" id="L292">    }</span>
 
     override fun getAuthorizedUserName(): String? {
-<span class="nc" id="L66">        return tokenManager.getUsername()</span>
+<span class="nc" id="L295">        return tokenManager.getUsername()</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

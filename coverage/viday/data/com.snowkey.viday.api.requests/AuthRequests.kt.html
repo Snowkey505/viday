@@ -2,11 +2,40 @@
 
 <span class="nc" id="L3">data class LoginRequest(</span>
 <span class="nc" id="L4">    val username: String,</span>
-<span class="nc" id="L5">    val password: String</span>
+<span class="nc" id="L5">    val password: String,</span>
+    /** Заполняется только если backend ответил captchaRequired. */
+<span class="nc" id="L7">    val captchaId: String? = null,</span>
+<span class="nc" id="L8">    val captchaAnswer: String? = null</span>
+<span class="nc" id="L9">)</span>
+
+<span class="nc" id="L11">data class SignUpRequest(</span>
+<span class="nc" id="L12">    val username: String,</span>
+<span class="nc" id="L13">    val password: String,</span>
+    /** Email включает второй фактор: код подтверждения приходит письмом. */
+<span class="nc" id="L15">    val email: String</span>
 )
 
-<span class="nc" id="L8">data class SignUpRequest(</span>
-<span class="nc" id="L9">    val username: String,</span>
-<span class="nc" id="L10">    val password: String</span>
+<span class="nc" id="L18">data class VerifyTwoFactorRequest(</span>
+<span class="nc" id="L19">    val challengeId: String,</span>
+<span class="nc" id="L20">    val code: String</span>
+)
+
+<span class="nc" id="L23">data class ResendTwoFactorRequest(</span>
+<span class="nc" id="L24">    val challengeId: String</span>
+)
+
+<span class="nc" id="L27">data class PasswordChangeRequest(</span>
+<span class="nc" id="L28">    val passwordChangeToken: String,</span>
+<span class="nc" id="L29">    val newPassword: String</span>
+)
+
+<span class="nc" id="L32">data class PasswordRecoveryRequest(</span>
+<span class="nc" id="L33">    val username: String</span>
+)
+
+<span class="nc" id="L36">data class PasswordRecoveryConfirmRequest(</span>
+<span class="nc" id="L37">    val username: String,</span>
+<span class="nc" id="L38">    val code: String,</span>
+<span class="nc" id="L39">    val newPassword: String</span>
 )
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

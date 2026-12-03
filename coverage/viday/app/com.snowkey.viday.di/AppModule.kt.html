@@ -43,49 +43,57 @@ import org.koin.dsl.module
 <span class="nc" id="L43">    viewModel&lt;LoginViewModel&gt; {</span>
 <span class="nc" id="L44">        LoginViewModel(</span>
 <span class="nc" id="L45">            loginUseCase = get(),</span>
-<span class="nc" id="L46">            prefsDataSource = get()</span>
-<span class="nc" id="L47">        )</span>
+<span class="nc" id="L46">            verifyTwoFactorUseCase = get(),</span>
+<span class="nc" id="L47">            resendTwoFactorUseCase = get(),</span>
+<span class="nc" id="L48">            getCaptchaUseCase = get(),</span>
+<span class="nc" id="L49">            changePasswordUseCase = get(),</span>
+<span class="nc" id="L50">            passwordRecoveryUseCase = get(),</span>
+<span class="nc" id="L51">            prefsDataSource = get()</span>
+<span class="nc" id="L52">        )</span>
     }
 
-<span class="nc" id="L50">    viewModel&lt;SignUpViewModel&gt; {</span>
-<span class="nc" id="L51">        SignUpViewModel(</span>
-<span class="nc" id="L52">            signupUseCase = get()</span>
-<span class="nc" id="L53">        )</span>
+<span class="nc" id="L55">    viewModel&lt;SignUpViewModel&gt; {</span>
+<span class="nc" id="L56">        SignUpViewModel(</span>
+<span class="nc" id="L57">            signupUseCase = get(),</span>
+<span class="nc" id="L58">            verifyTwoFactorUseCase = get(),</span>
+<span class="nc" id="L59">            resendTwoFactorUseCase = get(),</span>
+<span class="nc" id="L60">            prefsDataSource = get()</span>
+<span class="nc" id="L61">        )</span>
     }
 
-<span class="nc" id="L56">    viewModel&lt;PlaylistViewModel&gt; { params -&gt;</span>
-<span class="nc" id="L57">        PlaylistViewModel(</span>
-<span class="nc" id="L58">            savedStateHandle = params.get(),</span>
-<span class="nc" id="L59">            getPlaylistsUseCase = get(),</span>
-<span class="nc" id="L60">            getAvailablePlaylistsUseCase = get(),</span>
-<span class="nc" id="L61">            createPlaylistUseCase = get(),</span>
-<span class="nc" id="L62">            deletePlaylistUseCase = get(),</span>
-<span class="nc" id="L63">            addContentToPlaylistUseCase = get(),</span>
-<span class="nc" id="L64">            removeContentFromPlaylistUseCase = get(),</span>
-<span class="nc" id="L65">            followCreatorUseCase = get(),</span>
-<span class="nc" id="L66">            unfollowCreatorUseCase = get(),</span>
-<span class="nc" id="L67">            getUserByIdUseCase = get(),</span>
-<span class="nc" id="L68">            getVideosUseCase = get(),</span>
-<span class="nc" id="L69">        )</span>
+<span class="nc" id="L64">    viewModel&lt;PlaylistViewModel&gt; { params -&gt;</span>
+<span class="nc" id="L65">        PlaylistViewModel(</span>
+<span class="nc" id="L66">            savedStateHandle = params.get(),</span>
+<span class="nc" id="L67">            getPlaylistsUseCase = get(),</span>
+<span class="nc" id="L68">            getAvailablePlaylistsUseCase = get(),</span>
+<span class="nc" id="L69">            createPlaylistUseCase = get(),</span>
+<span class="nc" id="L70">            deletePlaylistUseCase = get(),</span>
+<span class="nc" id="L71">            addContentToPlaylistUseCase = get(),</span>
+<span class="nc" id="L72">            removeContentFromPlaylistUseCase = get(),</span>
+<span class="nc" id="L73">            followCreatorUseCase = get(),</span>
+<span class="nc" id="L74">            unfollowCreatorUseCase = get(),</span>
+<span class="nc" id="L75">            getUserByIdUseCase = get(),</span>
+<span class="nc" id="L76">            getVideosUseCase = get(),</span>
+<span class="nc" id="L77">        )</span>
     }
 
-<span class="nc" id="L72">    viewModel&lt;ProfileViewModel&gt; {</span>
-<span class="nc" id="L73">        ProfileViewModel(</span>
-<span class="nc" id="L74">            logoutUseCase = get(),</span>
-<span class="nc" id="L75">            prefsDataSource = get()</span>
-<span class="nc" id="L76">        )</span>
-    }
-
-<span class="nc" id="L79">    single&lt;DataStore&lt;Preferences&gt;&gt;(qualifier = named(&quot;prefs&quot;)) {</span>
-<span class="nc" id="L80">        PreferenceDataStoreFactory.create(</span>
-            produceFile = {
-<span class="nc" id="L82">                androidContext().preferencesDataStoreFile(&quot;app_prefs&quot;)</span>
-            }
+<span class="nc" id="L80">    viewModel&lt;ProfileViewModel&gt; {</span>
+<span class="nc" id="L81">        ProfileViewModel(</span>
+<span class="nc" id="L82">            logoutUseCase = get(),</span>
+<span class="nc" id="L83">            prefsDataSource = get()</span>
 <span class="nc" id="L84">        )</span>
     }
 
-<span class="nc" id="L87">    single&lt;PreferencesLocalDataSource&gt; {</span>
-<span class="nc" id="L88">        PreferencesLocalDataSourceImpl(get(named(&quot;prefs&quot;)))</span>
+<span class="nc" id="L87">    single&lt;DataStore&lt;Preferences&gt;&gt;(qualifier = named(&quot;prefs&quot;)) {</span>
+<span class="nc" id="L88">        PreferenceDataStoreFactory.create(</span>
+            produceFile = {
+<span class="nc" id="L90">                androidContext().preferencesDataStoreFile(&quot;app_prefs&quot;)</span>
+            }
+<span class="nc" id="L92">        )</span>
     }
-<span class="nc" id="L90">}</span>
+
+<span class="nc" id="L95">    single&lt;PreferencesLocalDataSource&gt; {</span>
+<span class="nc" id="L96">        PreferencesLocalDataSourceImpl(get(named(&quot;prefs&quot;)))</span>
+    }
+<span class="nc" id="L98">}</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

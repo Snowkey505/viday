@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LoginScreen.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">app</a> &gt; <a href="index.source.html" class="el_package">com.snowkey.viday.presentation.loginScreen</a> &gt; <span class="el_source">LoginScreen.kt</span></div><h1>LoginScreen.kt</h1><pre class="source lang-java linenums">package com.snowkey.viday.presentation.loginScreen
 
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,9 +30,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -46,277 +52,623 @@ import com.snowkey.viday.presentation.signUpScreen.components.UsernameInputField
 import com.snowkey.viday.ui.theme.VidayTheme
 import org.koin.androidx.compose.koinViewModel
 
-<span class="nc bnc" id="L49" title="All 2 branches missed.">@Composable</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">@Composable</span>
 fun LoginScreen(
-<span class="nc" id="L51">    vm: LoginViewModel = koinViewModel(),</span>
+<span class="nc" id="L57">    vm: LoginViewModel = koinViewModel(),</span>
     navController: NavController
-<span class="nc bnc" id="L53" title="All 20 branches missed.">) {</span>
-<span class="nc" id="L54">    val state by vm.uiState.collectAsState()</span>
-<span class="nc" id="L55">    val username by vm.usernameField.collectAsStateWithLifecycle()</span>
-<span class="nc" id="L56">    val password by vm.passwordField.collectAsStateWithLifecycle()</span>
-<span class="nc" id="L57">    val showPasswordDialog by vm.showPasswordDialog.collectAsStateWithLifecycle()</span>
+<span class="nc bnc" id="L59" title="All 20 branches missed.">) {</span>
+<span class="nc" id="L60">    val state by vm.uiState.collectAsState()</span>
+<span class="nc" id="L61">    val username by vm.usernameField.collectAsStateWithLifecycle()</span>
+<span class="nc" id="L62">    val password by vm.passwordField.collectAsStateWithLifecycle()</span>
+<span class="nc" id="L63">    val twoFactorCode by vm.twoFactorCodeField.collectAsStateWithLifecycle()</span>
+<span class="nc" id="L64">    val captchaAnswer by vm.captchaAnswerField.collectAsStateWithLifecycle()</span>
+<span class="nc" id="L65">    val showPasswordDialog by vm.showPasswordDialog.collectAsStateWithLifecycle()</span>
+<span class="nc" id="L66">    val resendSeconds by vm.resendSeconds.collectAsStateWithLifecycle()</span>
+<span class="nc" id="L67">    val snackbarMessage by vm.snackbarMessage.collectAsStateWithLifecycle()</span>
 
-<span class="nc" id="L59">    val snackbarHostState = remember { SnackbarHostState() }</span>
-<span class="nc" id="L60">    val actionLabelText = stringResource(R.string.repeat)</span>
+<span class="nc" id="L69">    val snackbarHostState = remember { SnackbarHostState() }</span>
+<span class="nc" id="L70">    val actionLabelText = stringResource(R.string.repeat)</span>
 
-<span class="nc bnc" id="L62" title="All 2 branches missed.">    val errorState = state as? LoginUiState.Error</span>
-<span class="nc bnc" id="L63" title="All 2 branches missed.">    val errorMessage = errorState?.let { stringResource(it.messageResId) }</span>
+<span class="nc bnc" id="L72" title="All 2 branches missed.">    val errorState = state as? LoginUiState.Error</span>
+<span class="nc bnc" id="L73" title="All 2 branches missed.">    val errorMessage = errorState?.let { stringResource(it.messageResId) }</span>
 
-<span class="nc" id="L65">    LaunchedEffect(errorState, errorMessage) {</span>
-<span class="nc bnc" id="L66" title="All 4 branches missed.">        if (errorState != null &amp;&amp; errorMessage != null) {</span>
-<span class="nc" id="L67">            val result = snackbarHostState.showSnackbar(</span>
-<span class="nc" id="L68">                message = errorMessage,</span>
-<span class="nc" id="L69">                actionLabel = actionLabelText,</span>
-<span class="nc" id="L70">                duration = SnackbarDuration.Short</span>
+<span class="nc" id="L75">    LaunchedEffect(errorState, errorMessage) {</span>
+<span class="nc bnc" id="L76" title="All 4 branches missed.">        if (errorState != null &amp;&amp; errorMessage != null) {</span>
+<span class="nc" id="L77">            val result = snackbarHostState.showSnackbar(</span>
+<span class="nc" id="L78">                message = errorMessage,</span>
+<span class="nc" id="L79">                actionLabel = actionLabelText,</span>
+<span class="nc" id="L80">                duration = SnackbarDuration.Short</span>
             )
 
-<span class="nc bnc" id="L73" title="All 2 branches missed.">            when (result) {</span>
-                SnackbarResult.ActionPerformed -&gt; {
-<span class="nc" id="L75">                    errorState.onRepeat.invoke()</span>
-                }
-
+<span class="nc bnc" id="L83" title="All 2 branches missed.">            when (result) {</span>
+<span class="nc" id="L84">                SnackbarResult.ActionPerformed -&gt; errorState.onRepeat.invoke()</span>
                 SnackbarResult.Dismissed -&gt; {}
             }
         }
-<span class="nc" id="L81">    }</span>
+<span class="nc" id="L88">    }</span>
 
-<span class="nc" id="L83">    Scaffold(</span>
-<span class="nc" id="L84">        containerColor = MaterialTheme.colorScheme.surface,</span>
-<span class="nc" id="L85">        contentColor = MaterialTheme.colorScheme.onBackground,</span>
-<span class="nc" id="L86">        snackbarHost = {</span>
-<span class="nc" id="L87">            SnackbarHost(</span>
-<span class="nc" id="L88">                hostState = snackbarHostState</span>
-<span class="nc" id="L89">            ) { snackbarData -&gt;</span>
-<span class="nc" id="L90">                Snackbar(</span>
-<span class="nc" id="L91">                    snackbarData = snackbarData,</span>
-<span class="nc" id="L92">                    containerColor = MaterialTheme.colorScheme.surface,</span>
-<span class="nc" id="L93">                    contentColor = MaterialTheme.colorScheme.onBackground,</span>
-<span class="nc" id="L94">                    actionColor = MaterialTheme.colorScheme.primary</span>
-                )
-<span class="nc" id="L96">            }</span>
-<span class="nc" id="L97">        }</span>
-<span class="nc" id="L98">    ) { contentPadding -&gt;</span>
-<span class="nc" id="L99">        Box(modifier = Modifier.padding(contentPadding)) {</span>
-<span class="nc" id="L100">            LoginScreenContent(</span>
-<span class="nc" id="L101">                state = state,</span>
-<span class="nc" id="L102">                username = username,</span>
-<span class="nc" id="L103">                password = password,</span>
-<span class="nc" id="L104">                showPasswordDialog = showPasswordDialog,</span>
-<span class="nc" id="L105">                onUsernameChange = vm::updateUsername,</span>
-<span class="nc" id="L106">                onPasswordChange = vm::updatePassword,</span>
-<span class="nc" id="L107">                onLoginClick = vm::login,</span>
-<span class="nc" id="L108">                onTogglePasswordDialog = vm::togglePasswordDialog,</span>
-<span class="nc" id="L109">                toSignUp = { navController.navigate(Navigation.SIGNUP.route) },</span>
-<span class="nc" id="L110">                onDone = { userId -&gt;</span>
-<span class="nc" id="L111">                    val route = Navigation.createVideosRoute(</span>
-<span class="nc" id="L112">                        userId = userId,</span>
-<span class="nc" id="L113">                        playlistId = null</span>
-                    )
-<span class="nc" id="L115">                    navController.navigate(route) {</span>
-<span class="nc" id="L116">                        popUpTo(Navigation.LOGIN.route) { inclusive = true }</span>
-<span class="nc" id="L117">                    }</span>
-<span class="nc" id="L118">                }</span>
+<span class="nc bnc" id="L90" title="All 2 branches missed.">    val transientMessage = snackbarMessage?.let { stringResource(it) }</span>
+<span class="nc" id="L91">    LaunchedEffect(snackbarMessage, transientMessage) {</span>
+<span class="nc bnc" id="L92" title="All 2 branches missed.">        if (transientMessage != null) {</span>
+<span class="nc" id="L93">            snackbarHostState.showSnackbar(</span>
+<span class="nc" id="L94">                message = transientMessage,</span>
+<span class="nc" id="L95">                duration = SnackbarDuration.Short</span>
             )
-<span class="nc" id="L120">        }</span>
-<span class="nc" id="L121">    }</span>
-<span class="nc" id="L122">}</span>
+<span class="nc" id="L97">            vm.consumeSnackbarMessage()</span>
+        }
+<span class="nc" id="L99">    }</span>
+
+<span class="nc" id="L101">    Scaffold(</span>
+<span class="nc" id="L102">        containerColor = MaterialTheme.colorScheme.surface,</span>
+<span class="nc" id="L103">        contentColor = MaterialTheme.colorScheme.onBackground,</span>
+<span class="nc" id="L104">        snackbarHost = {</span>
+<span class="nc" id="L105">            SnackbarHost(hostState = snackbarHostState) { snackbarData -&gt;</span>
+<span class="nc" id="L106">                Snackbar(</span>
+<span class="nc" id="L107">                    snackbarData = snackbarData,</span>
+<span class="nc" id="L108">                    containerColor = MaterialTheme.colorScheme.surface,</span>
+<span class="nc" id="L109">                    contentColor = MaterialTheme.colorScheme.onBackground,</span>
+<span class="nc" id="L110">                    actionColor = MaterialTheme.colorScheme.primary</span>
+                )
+<span class="nc" id="L112">            }</span>
+<span class="nc" id="L113">        }</span>
+<span class="nc" id="L114">    ) { contentPadding -&gt;</span>
+<span class="nc" id="L115">        Box(modifier = Modifier.padding(contentPadding)) {</span>
+<span class="nc" id="L116">            LoginScreenContent(</span>
+<span class="nc" id="L117">                state = state,</span>
+<span class="nc" id="L118">                username = username,</span>
+<span class="nc" id="L119">                password = password,</span>
+<span class="nc" id="L120">                twoFactorCode = twoFactorCode,</span>
+<span class="nc" id="L121">                captchaAnswer = captchaAnswer,</span>
+<span class="nc" id="L122">                resendSeconds = resendSeconds,</span>
+<span class="nc" id="L123">                showPasswordDialog = showPasswordDialog,</span>
+<span class="nc" id="L124">                onUsernameChange = vm::updateUsername,</span>
+<span class="nc" id="L125">                onPasswordChange = vm::updatePassword,</span>
+<span class="nc" id="L126">                onTwoFactorCodeChange = vm::updateTwoFactorCode,</span>
+<span class="nc" id="L127">                onCaptchaAnswerChange = vm::updateCaptchaAnswer,</span>
+<span class="nc" id="L128">                onLoginClick = vm::login,</span>
+<span class="nc" id="L129">                onVerifyTwoFactorClick = vm::verifyTwoFactor,</span>
+<span class="nc" id="L130">                onResendTwoFactorClick = vm::resendTwoFactor,</span>
+<span class="nc" id="L131">                onRefreshCaptchaClick = vm::refreshCaptcha,</span>
+<span class="nc" id="L132">                onBackToLoginClick = vm::backToLogin,</span>
+<span class="nc" id="L133">                onChangePasswordClick = vm::changePassword,</span>
+<span class="nc" id="L134">                onTogglePasswordDialog = vm::togglePasswordDialog,</span>
+<span class="nc" id="L135">                toSignUp = { navController.navigate(Navigation.SIGNUP.route) },</span>
+<span class="nc" id="L136">                onDone = { userId -&gt;</span>
+<span class="nc" id="L137">                    val route = Navigation.createVideosRoute(</span>
+<span class="nc" id="L138">                        userId = userId,</span>
+<span class="nc" id="L139">                        playlistId = null</span>
+                    )
+<span class="nc" id="L141">                    navController.navigate(route) {</span>
+<span class="nc" id="L142">                        popUpTo(Navigation.LOGIN.route) { inclusive = true }</span>
+<span class="nc" id="L143">                    }</span>
+<span class="nc" id="L144">                }</span>
+            )
+<span class="nc" id="L146">        }</span>
+<span class="nc" id="L147">    }</span>
+<span class="nc" id="L148">}</span>
 
 @Composable
 fun LoginScreenContent(
     state: LoginUiState,
     username: String,
     password: String,
+    twoFactorCode: String,
+    captchaAnswer: String,
+    resendSeconds: Int,
     showPasswordDialog: Boolean,
     onUsernameChange: (String) -&gt; Unit,
     onPasswordChange: (String) -&gt; Unit,
+    onTwoFactorCodeChange: (String) -&gt; Unit,
+    onCaptchaAnswerChange: (String) -&gt; Unit,
     onLoginClick: () -&gt; Unit,
+    onVerifyTwoFactorClick: (String) -&gt; Unit,
+    onResendTwoFactorClick: (String) -&gt; Unit,
+    onRefreshCaptchaClick: () -&gt; Unit,
+    onBackToLoginClick: () -&gt; Unit,
+    onChangePasswordClick: (String, String) -&gt; Unit,
     onTogglePasswordDialog: () -&gt; Unit,
     toSignUp: () -&gt; Unit,
     onDone: (Long) -&gt; Unit
-<span class="nc bnc" id="L136" title="All 44 branches missed.">) {</span>
-<span class="nc" id="L137">    when (state) {</span>
-<span class="nc bnc" id="L138" title="All 2 branches missed.">        is LoginUiState.Loading -&gt; {</span>
-<span class="nc" id="L139">            LoginLoading()</span>
+<span class="nc bnc" id="L172" title="All 86 branches missed.">) {</span>
+<span class="nc" id="L173">    when (state) {</span>
+<span class="nc bnc" id="L174" title="All 2 branches missed.">        is LoginUiState.Loading -&gt; LoginLoading()</span>
+
+<span class="nc bnc" id="L176" title="All 2 branches missed.">        is LoginUiState.Success -&gt; {</span>
+<span class="nc bnc" id="L177" title="All 4 branches missed.">            LaunchedEffect(Unit) {</span>
+<span class="nc" id="L178">                onDone(state.userId)</span>
+<span class="nc" id="L179">            }</span>
         }
 
-<span class="nc bnc" id="L142" title="All 2 branches missed.">        is LoginUiState.Success -&gt; {</span>
-<span class="nc bnc" id="L143" title="All 4 branches missed.">            LaunchedEffect(Unit) {</span>
-<span class="nc" id="L144">                onDone(state.userId)</span>
-<span class="nc" id="L145">            }</span>
+<span class="nc bnc" id="L182" title="All 2 branches missed.">        is LoginUiState.TwoFactorRequired -&gt; {</span>
+<span class="nc" id="L183">            TwoFactorForm(</span>
+<span class="nc" id="L184">                emailMasked = state.emailMasked,</span>
+<span class="nc" id="L185">                code = twoFactorCode,</span>
+<span class="nc" id="L186">                resendSeconds = resendSeconds,</span>
+<span class="nc" id="L187">                onCodeChange = onTwoFactorCodeChange,</span>
+<span class="nc bnc" id="L188" title="All 4 branches missed.">                onVerifyClick = { onVerifyTwoFactorClick(state.challengeId) },</span>
+<span class="nc bnc" id="L189" title="All 4 branches missed.">                onResendClick = { onResendTwoFactorClick(state.challengeId) },</span>
+<span class="nc" id="L190">                onBackClick = onBackToLoginClick,</span>
+<span class="nc" id="L191">                isLoading = false</span>
+            )
         }
 
-<span class="nc" id="L148">        else -&gt; {</span>
-<span class="nc" id="L149">            LoginForm(</span>
-<span class="nc" id="L150">                username = username,</span>
-<span class="nc" id="L151">                password = password,</span>
-<span class="nc" id="L152">                showPasswordDialog = showPasswordDialog,</span>
-<span class="nc" id="L153">                isLoading = state is LoginUiState.Loading,</span>
-<span class="nc" id="L154">                onUsernameChange = onUsernameChange,</span>
-<span class="nc" id="L155">                onPasswordChange = onPasswordChange,</span>
-<span class="nc" id="L156">                onLoginClick = onLoginClick,</span>
-<span class="nc" id="L157">                toSignUp = toSignUp,</span>
-<span class="nc" id="L158">                onTogglePasswordDialog = onTogglePasswordDialog</span>
+<span class="nc bnc" id="L195" title="All 2 branches missed.">        is LoginUiState.CaptchaRequired -&gt; {</span>
+<span class="nc" id="L196">            CaptchaForm(</span>
+<span class="nc" id="L197">                imageBase64 = state.imageBase64,</span>
+<span class="nc" id="L198">                answer = captchaAnswer,</span>
+<span class="nc bnc" id="L199" title="All 2 branches missed.">                message = state.messageResId?.let { stringResource(it) },</span>
+<span class="nc" id="L200">                attemptsRemaining = state.attemptsRemaining,</span>
+<span class="nc" id="L201">                onAnswerChange = onCaptchaAnswerChange,</span>
+<span class="nc" id="L202">                onLoginClick = onLoginClick,</span>
+<span class="nc" id="L203">                onRefreshClick = onRefreshCaptchaClick,</span>
+<span class="nc" id="L204">                onBackClick = onBackToLoginClick,</span>
+<span class="nc" id="L205">                isLoading = false</span>
+            )
+        }
+
+<span class="nc bnc" id="L209" title="All 2 branches missed.">        is LoginUiState.PasswordChangeRequired -&gt; {</span>
+<span class="nc" id="L210">            PasswordChangeForm(</span>
+<span class="nc" id="L211">                token = state.token,</span>
+<span class="nc bnc" id="L212" title="All 4 branches missed.">                onPasswordChange = { newPassword -&gt; onChangePasswordClick(state.token, newPassword) }</span>
+            )
+        }
+
+<span class="nc bnc" id="L216" title="All 2 branches missed.">        is LoginUiState.AccountLocked -&gt; {</span>
+<span class="nc" id="L217">            AccountLockedForm(</span>
+<span class="nc" id="L218">                lockedUntil = state.lockedUntil,</span>
+<span class="nc" id="L219">                onBackToLogin = onBackToLoginClick</span>
+            )
+        }
+
+<span class="nc" id="L223">        else -&gt; {</span>
+<span class="nc" id="L224">            LoginForm(</span>
+<span class="nc" id="L225">                username = username,</span>
+<span class="nc" id="L226">                password = password,</span>
+<span class="nc" id="L227">                showPasswordDialog = showPasswordDialog,</span>
+<span class="nc" id="L228">                isLoading = state is LoginUiState.Loading,</span>
+<span class="nc" id="L229">                onUsernameChange = onUsernameChange,</span>
+<span class="nc" id="L230">                onPasswordChange = onPasswordChange,</span>
+<span class="nc" id="L231">                onLoginClick = onLoginClick,</span>
+<span class="nc" id="L232">                toSignUp = toSignUp,</span>
+<span class="nc" id="L233">                onTogglePasswordDialog = onTogglePasswordDialog</span>
             )
         }
     }
-<span class="nc" id="L162">}</span>
+<span class="nc" id="L237">}</span>
 
 @Composable
-<span class="nc bnc" id="L165" title="All 4 branches missed.">fun LoginLoading() {</span>
-<span class="nc" id="L166">    Box(</span>
-<span class="nc" id="L167">        modifier = Modifier.fillMaxSize(),</span>
-<span class="nc" id="L168">        contentAlignment = Alignment.Center</span>
+fun TwoFactorForm(
+    emailMasked: String,
+    code: String,
+    resendSeconds: Int,
+    onCodeChange: (String) -&gt; Unit,
+    onVerifyClick: () -&gt; Unit,
+    onResendClick: () -&gt; Unit,
+    onBackClick: () -&gt; Unit,
+    isLoading: Boolean
+<span class="nc bnc" id="L249" title="All 36 branches missed.">) {</span>
+<span class="nc" id="L250">    Column(</span>
+<span class="nc" id="L251">        modifier = Modifier</span>
+<span class="nc" id="L252">            .fillMaxSize()</span>
+<span class="nc" id="L253">            .background(color = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L254">            .padding(horizontal = 40.dp, vertical = 80.dp),</span>
+<span class="nc" id="L255">        horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L256">        verticalArrangement = Arrangement.Center</span>
     ) {
-<span class="nc" id="L170">        CircularProgressIndicator()</span>
-<span class="nc" id="L171">    }</span>
-<span class="nc" id="L172">}</span>
+<span class="nc" id="L258">        Text(</span>
+<span class="nc" id="L259">            text = stringResource(R.string.two_factor_title),</span>
+<span class="nc" id="L260">            style = MaterialTheme.typography.headlineMedium,</span>
+<span class="nc" id="L261">            textAlign = TextAlign.Center,</span>
+<span class="nc" id="L262">            color = MaterialTheme.colorScheme.onBackground</span>
+        )
+<span class="nc" id="L264">        Spacer(modifier = Modifier.height(20.dp))</span>
+<span class="nc" id="L265">        Text(</span>
+<span class="nc" id="L266">            text = stringResource(R.string.two_factor_sent, emailMasked),</span>
+<span class="nc" id="L267">            style = MaterialTheme.typography.bodyLarge,</span>
+<span class="nc" id="L268">            textAlign = TextAlign.Center,</span>
+<span class="nc" id="L269">            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+        )
+<span class="nc" id="L271">        Spacer(modifier = Modifier.height(40.dp))</span>
+<span class="nc" id="L272">        UsernameInputField(</span>
+<span class="nc" id="L273">            username = code,</span>
+<span class="nc" id="L274">            onUsernameChange = onCodeChange,</span>
+<span class="nc" id="L275">            isLoading = isLoading,</span>
+<span class="nc" id="L276">            label = stringResource(R.string.two_factor_code)</span>
+        )
+<span class="nc" id="L278">        Spacer(modifier = Modifier.height(32.dp))</span>
+<span class="nc" id="L279">        Button(</span>
+<span class="nc" id="L280">            onClick = onVerifyClick,</span>
+<span class="nc" id="L281">            modifier = Modifier</span>
+<span class="nc" id="L282">                .fillMaxWidth()</span>
+<span class="nc" id="L283">                .height(50.dp),</span>
+<span class="nc bnc" id="L284" title="All 6 branches missed.">            enabled = code.isNotBlank() &amp;&amp; !isLoading,</span>
+<span class="nc" id="L285">            shape = RoundedCornerShape(12.dp)</span>
+<span class="nc" id="L286">        ) {</span>
+<span class="nc bnc" id="L287" title="All 2 branches missed.">            if (isLoading) {</span>
+<span class="nc" id="L288">                CircularProgressIndicator(</span>
+<span class="nc" id="L289">                    modifier = Modifier.size(24.dp),</span>
+<span class="nc" id="L290">                    color = MaterialTheme.colorScheme.onPrimary,</span>
+<span class="nc" id="L291">                    strokeWidth = 2.dp</span>
+                )
+<span class="nc" id="L293">            } else {</span>
+<span class="nc" id="L294">                Text(</span>
+<span class="nc" id="L295">                    text = stringResource(R.string.confirm),</span>
+<span class="nc" id="L296">                    style = MaterialTheme.typography.titleLarge</span>
+                )
+            }
+<span class="nc" id="L299">        }</span>
+<span class="nc" id="L300">        Spacer(modifier = Modifier.height(8.dp))</span>
+<span class="nc" id="L301">        TextButton(</span>
+<span class="nc" id="L302">            onClick = onResendClick,</span>
+<span class="nc bnc" id="L303" title="All 4 branches missed.">            enabled = resendSeconds == 0 &amp;&amp; !isLoading</span>
+<span class="nc" id="L304">        ) {</span>
+<span class="nc" id="L305">            Text(</span>
+<span class="nc bnc" id="L306" title="All 2 branches missed.">                text = if (resendSeconds &gt; 0) {</span>
+<span class="nc" id="L307">                    stringResource(R.string.resend_code_in, resendSeconds)</span>
+<span class="nc" id="L308">                } else {</span>
+<span class="nc" id="L309">                    stringResource(R.string.resend_code)</span>
+                },
+<span class="nc" id="L311">                color = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L312">                textAlign = TextAlign.Center</span>
+            )
+<span class="nc" id="L314">        }</span>
+<span class="nc bnc" id="L315" title="All 2 branches missed.">        TextButton(onClick = onBackClick, enabled = !isLoading) {</span>
+<span class="nc" id="L316">            Text(</span>
+<span class="nc" id="L317">                text = stringResource(R.string.back_to_login),</span>
+<span class="nc" id="L318">                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+            )
+<span class="nc" id="L320">        }</span>
+<span class="nc" id="L321">    }</span>
+<span class="nc" id="L322">}</span>
+
+@Composable
+fun CaptchaForm(
+    imageBase64: String,
+    answer: String,
+    message: String?,
+    attemptsRemaining: Int?,
+    onAnswerChange: (String) -&gt; Unit,
+    onLoginClick: () -&gt; Unit,
+    onRefreshClick: () -&gt; Unit,
+    onBackClick: () -&gt; Unit,
+    isLoading: Boolean
+<span class="nc bnc" id="L335" title="All 40 branches missed.">) {</span>
+<span class="nc bnc" id="L336" title="All 2 branches missed.">    val captchaBitmap = remember(imageBase64) {</span>
+<span class="nc" id="L337">        runCatching {</span>
+<span class="nc" id="L338">            val bytes = Base64.decode(imageBase64, Base64.DEFAULT)</span>
+<span class="nc" id="L339">            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)</span>
+<span class="nc bnc" id="L340" title="All 2 branches missed.">        }.getOrNull()</span>
+    }
+
+<span class="nc" id="L343">    Column(</span>
+<span class="nc" id="L344">        modifier = Modifier</span>
+<span class="nc" id="L345">            .fillMaxSize()</span>
+<span class="nc" id="L346">            .background(color = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L347">            .padding(horizontal = 40.dp, vertical = 80.dp),</span>
+<span class="nc" id="L348">        horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L349">        verticalArrangement = Arrangement.Center</span>
+    ) {
+<span class="nc" id="L351">        Text(</span>
+<span class="nc" id="L352">            text = stringResource(R.string.captcha_title),</span>
+<span class="nc" id="L353">            style = MaterialTheme.typography.headlineMedium,</span>
+<span class="nc" id="L354">            textAlign = TextAlign.Center,</span>
+<span class="nc" id="L355">            color = MaterialTheme.colorScheme.onBackground</span>
+        )
+<span class="nc" id="L357">        Spacer(modifier = Modifier.height(16.dp))</span>
+<span class="nc" id="L358">        Text(</span>
+<span class="nc bnc" id="L359" title="All 2 branches missed.">            text = message ?: stringResource(R.string.captcha_hint),</span>
+<span class="nc" id="L360">            style = MaterialTheme.typography.bodyLarge,</span>
+<span class="nc" id="L361">            textAlign = TextAlign.Center,</span>
+<span class="nc" id="L362">            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+        )
+<span class="nc bnc" id="L364" title="All 2 branches missed.">        if (attemptsRemaining != null) {</span>
+<span class="nc" id="L365">            Spacer(modifier = Modifier.height(8.dp))</span>
+<span class="nc" id="L366">            Text(</span>
+<span class="nc" id="L367">                text = stringResource(R.string.attempts_remaining, attemptsRemaining),</span>
+<span class="nc" id="L368">                style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L369">                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+            )
+        }
+<span class="nc" id="L372">        Spacer(modifier = Modifier.height(24.dp))</span>
+<span class="nc bnc" id="L373" title="All 2 branches missed.">        if (captchaBitmap != null) {</span>
+<span class="nc" id="L374">            Image(</span>
+<span class="nc" id="L375">                bitmap = captchaBitmap.asImageBitmap(),</span>
+<span class="nc" id="L376">                contentDescription = stringResource(R.string.captcha_title),</span>
+<span class="nc" id="L377">                modifier = Modifier</span>
+<span class="nc" id="L378">                    .fillMaxWidth()</span>
+<span class="nc" id="L379">                    .height(80.dp)</span>
+<span class="nc" id="L380">                    .background(MaterialTheme.colorScheme.surfaceVariant),</span>
+<span class="nc" id="L381">                contentScale = ContentScale.Fit</span>
+            )
+<span class="nc" id="L383">        } else {</span>
+<span class="nc" id="L384">            Text(</span>
+<span class="nc" id="L385">                text = stringResource(R.string.captcha_load_error),</span>
+<span class="nc" id="L386">                style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L387">                textAlign = TextAlign.Center,</span>
+<span class="nc" id="L388">                color = MaterialTheme.colorScheme.error</span>
+            )
+        }
+<span class="nc" id="L391">        Spacer(modifier = Modifier.height(16.dp))</span>
+<span class="nc" id="L392">        UsernameInputField(</span>
+<span class="nc" id="L393">            username = answer,</span>
+<span class="nc" id="L394">            onUsernameChange = onAnswerChange,</span>
+<span class="nc" id="L395">            isLoading = isLoading,</span>
+<span class="nc" id="L396">            label = stringResource(R.string.captcha_answer)</span>
+        )
+<span class="nc" id="L398">        Spacer(modifier = Modifier.height(24.dp))</span>
+<span class="nc" id="L399">        Button(</span>
+<span class="nc" id="L400">            onClick = onLoginClick,</span>
+<span class="nc" id="L401">            modifier = Modifier</span>
+<span class="nc" id="L402">                .fillMaxWidth()</span>
+<span class="nc" id="L403">                .height(50.dp),</span>
+<span class="nc bnc" id="L404" title="All 6 branches missed.">            enabled = answer.isNotBlank() &amp;&amp; !isLoading,</span>
+<span class="nc" id="L405">            shape = RoundedCornerShape(12.dp)</span>
+<span class="nc" id="L406">        ) {</span>
+<span class="nc" id="L407">            Text(</span>
+<span class="nc" id="L408">                text = stringResource(R.string.login),</span>
+<span class="nc" id="L409">                style = MaterialTheme.typography.titleLarge</span>
+            )
+<span class="nc" id="L411">        }</span>
+<span class="nc bnc" id="L412" title="All 2 branches missed.">        TextButton(onClick = onRefreshClick, enabled = !isLoading) {</span>
+<span class="nc" id="L413">            Text(</span>
+<span class="nc" id="L414">                text = stringResource(R.string.captcha_refresh),</span>
+<span class="nc" id="L415">                color = MaterialTheme.colorScheme.primary</span>
+            )
+<span class="nc" id="L417">        }</span>
+<span class="nc bnc" id="L418" title="All 2 branches missed.">        TextButton(onClick = onBackClick, enabled = !isLoading) {</span>
+<span class="nc" id="L419">            Text(</span>
+<span class="nc" id="L420">                text = stringResource(R.string.back_to_login),</span>
+<span class="nc" id="L421">                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+            )
+<span class="nc" id="L423">        }</span>
+<span class="nc" id="L424">    }</span>
+<span class="nc" id="L425">}</span>
+
+@Composable
+fun PasswordChangeForm(
+    token: String,
+    onPasswordChange: (String) -&gt; Unit
+<span class="nc bnc" id="L431" title="All 8 branches missed.">) {</span>
+<span class="nc" id="L432">    var newPassword by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L433">    Column(</span>
+<span class="nc" id="L434">        modifier = Modifier</span>
+<span class="nc" id="L435">            .fillMaxSize()</span>
+<span class="nc" id="L436">            .background(color = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L437">            .padding(horizontal = 60.dp, vertical = 120.dp),</span>
+<span class="nc" id="L438">        horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L439">        verticalArrangement = Arrangement.Center</span>
+    ) {
+<span class="nc" id="L441">        Text(</span>
+<span class="nc" id="L442">            text = stringResource(R.string.password_change_title),</span>
+<span class="nc" id="L443">            style = MaterialTheme.typography.headlineMedium,</span>
+<span class="nc" id="L444">            textAlign = TextAlign.Center,</span>
+<span class="nc" id="L445">            color = MaterialTheme.colorScheme.onBackground</span>
+        )
+<span class="nc" id="L447">        Spacer(modifier = Modifier.height(20.dp))</span>
+<span class="nc" id="L448">        Text(</span>
+<span class="nc" id="L449">            text = stringResource(R.string.password_change_hint),</span>
+<span class="nc" id="L450">            style = MaterialTheme.typography.bodyLarge,</span>
+<span class="nc" id="L451">            textAlign = TextAlign.Center,</span>
+<span class="nc" id="L452">            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+        )
+<span class="nc" id="L454">        Spacer(modifier = Modifier.height(40.dp))</span>
+<span class="nc" id="L455">        PasswordInputField(</span>
+<span class="nc" id="L456">            password = newPassword,</span>
+<span class="nc" id="L457">            onPasswordChange = { newPassword = it },</span>
+<span class="nc" id="L458">            isLoading = false</span>
+        )
+<span class="nc" id="L460">        Spacer(modifier = Modifier.height(40.dp))</span>
+<span class="nc" id="L461">        Button(</span>
+<span class="nc bnc" id="L462" title="All 2 branches missed.">            onClick = { onPasswordChange(newPassword) },</span>
+<span class="nc" id="L463">            modifier = Modifier</span>
+<span class="nc" id="L464">                .fillMaxWidth()</span>
+<span class="nc" id="L465">                .height(50.dp),</span>
+<span class="nc bnc" id="L466" title="All 2 branches missed.">            enabled = newPassword.length &gt;= 8,</span>
+<span class="nc" id="L467">            shape = RoundedCornerShape(12.dp)</span>
+<span class="nc" id="L468">        ) {</span>
+<span class="nc" id="L469">            Text(</span>
+<span class="nc" id="L470">                text = stringResource(R.string.change_password),</span>
+<span class="nc" id="L471">                style = MaterialTheme.typography.titleLarge</span>
+            )
+<span class="nc" id="L473">        }</span>
+<span class="nc" id="L474">    }</span>
+<span class="nc" id="L475">}</span>
+
+@Composable
+fun AccountLockedForm(
+    lockedUntil: String,
+    onBackToLogin: () -&gt; Unit
+<span class="nc bnc" id="L481" title="All 12 branches missed.">) {</span>
+<span class="nc" id="L482">    Column(</span>
+<span class="nc" id="L483">        modifier = Modifier</span>
+<span class="nc" id="L484">            .fillMaxSize()</span>
+<span class="nc" id="L485">            .background(color = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L486">            .padding(horizontal = 60.dp, vertical = 120.dp),</span>
+<span class="nc" id="L487">        horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L488">        verticalArrangement = Arrangement.Center</span>
+    ) {
+<span class="nc" id="L490">        Text(</span>
+<span class="nc" id="L491">            text = stringResource(R.string.account_locked_title),</span>
+<span class="nc" id="L492">            style = MaterialTheme.typography.headlineMedium,</span>
+<span class="nc" id="L493">            textAlign = TextAlign.Center,</span>
+<span class="nc" id="L494">            color = MaterialTheme.colorScheme.error</span>
+        )
+<span class="nc" id="L496">        Spacer(modifier = Modifier.height(20.dp))</span>
+<span class="nc" id="L497">        Text(</span>
+<span class="nc" id="L498">            text = stringResource(R.string.account_locked_hint, lockedUntil),</span>
+<span class="nc" id="L499">            style = MaterialTheme.typography.bodyLarge,</span>
+<span class="nc" id="L500">            textAlign = TextAlign.Center,</span>
+<span class="nc" id="L501">            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+        )
+<span class="nc" id="L503">        Spacer(modifier = Modifier.height(40.dp))</span>
+<span class="nc" id="L504">        Button(</span>
+<span class="nc" id="L505">            onClick = onBackToLogin,</span>
+<span class="nc" id="L506">            modifier = Modifier</span>
+<span class="nc" id="L507">                .fillMaxWidth()</span>
+<span class="nc" id="L508">                .height(50.dp),</span>
+<span class="nc" id="L509">            shape = RoundedCornerShape(12.dp)</span>
+<span class="nc" id="L510">        ) {</span>
+<span class="nc" id="L511">            Text(</span>
+<span class="nc" id="L512">                text = stringResource(R.string.back_to_login),</span>
+<span class="nc" id="L513">                style = MaterialTheme.typography.titleLarge</span>
+            )
+<span class="nc" id="L515">        }</span>
+<span class="nc" id="L516">    }</span>
+<span class="nc" id="L517">}</span>
+
+@Composable
+<span class="nc bnc" id="L520" title="All 4 branches missed.">fun LoginLoading() {</span>
+<span class="nc" id="L521">    Box(</span>
+<span class="nc" id="L522">        modifier = Modifier.fillMaxSize(),</span>
+<span class="nc" id="L523">        contentAlignment = Alignment.Center</span>
+    ) {
+<span class="nc" id="L525">        CircularProgressIndicator()</span>
+<span class="nc" id="L526">    }</span>
+<span class="nc" id="L527">}</span>
 
 @Composable
 fun LoginForm(
     username: String,
     password: String,
-<span class="nc bnc" id="L178" title="All 2 branches missed.">    showPasswordDialog: Boolean = false,</span>
-<span class="nc bnc" id="L179" title="All 2 branches missed.">    isLoading: Boolean = false,</span>
-<span class="nc bnc" id="L180" title="All 2 branches missed.">    onUsernameChange: (String) -&gt; Unit = {},</span>
-<span class="nc bnc" id="L181" title="All 2 branches missed.">    onPasswordChange: (String) -&gt; Unit = {},</span>
-<span class="nc bnc" id="L182" title="All 2 branches missed.">    onLoginClick: () -&gt; Unit = {},</span>
-<span class="nc bnc" id="L183" title="All 2 branches missed.">    toSignUp: () -&gt; Unit = {},</span>
-<span class="nc" id="L184">    onTogglePasswordDialog: () -&gt; Unit = {}</span>
-<span class="nc bnc" id="L185" title="All 56 branches missed.">) {</span>
-<span class="nc" id="L186">    Column(</span>
-<span class="nc" id="L187">        modifier = Modifier</span>
-<span class="nc" id="L188">            .fillMaxSize()</span>
-<span class="nc" id="L189">            .background(color = MaterialTheme.colorScheme.surface)</span>
-<span class="nc" id="L190">            .padding(horizontal = 60.dp, vertical = 120.dp),</span>
-<span class="nc" id="L191">        horizontalAlignment = Alignment.CenterHorizontally,</span>
-<span class="nc" id="L192">        verticalArrangement = Arrangement.Center</span>
+<span class="nc bnc" id="L533" title="All 2 branches missed.">    showPasswordDialog: Boolean = false,</span>
+<span class="nc bnc" id="L534" title="All 2 branches missed.">    isLoading: Boolean = false,</span>
+<span class="nc bnc" id="L535" title="All 2 branches missed.">    onUsernameChange: (String) -&gt; Unit = {},</span>
+<span class="nc bnc" id="L536" title="All 2 branches missed.">    onPasswordChange: (String) -&gt; Unit = {},</span>
+<span class="nc bnc" id="L537" title="All 2 branches missed.">    onLoginClick: () -&gt; Unit = {},</span>
+<span class="nc bnc" id="L538" title="All 2 branches missed.">    toSignUp: () -&gt; Unit = {},</span>
+<span class="nc" id="L539">    onTogglePasswordDialog: () -&gt; Unit = {}</span>
+<span class="nc bnc" id="L540" title="All 56 branches missed.">) {</span>
+<span class="nc" id="L541">    Column(</span>
+<span class="nc" id="L542">        modifier = Modifier</span>
+<span class="nc" id="L543">            .fillMaxSize()</span>
+<span class="nc" id="L544">            .background(color = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L545">            .padding(horizontal = 60.dp, vertical = 120.dp),</span>
+<span class="nc" id="L546">        horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L547">        verticalArrangement = Arrangement.Center</span>
     ) {
-<span class="nc" id="L194">        Column(</span>
-<span class="nc" id="L195">            modifier = Modifier</span>
-<span class="nc" id="L196">                .fillMaxSize()</span>
-<span class="nc" id="L197">                .padding(top = 100.dp),</span>
-<span class="nc" id="L198">            horizontalAlignment = Alignment.CenterHorizontally,</span>
-<span class="nc" id="L199">            verticalArrangement = Arrangement.spacedBy(60.dp)</span>
+<span class="nc" id="L549">        Column(</span>
+<span class="nc" id="L550">            modifier = Modifier</span>
+<span class="nc" id="L551">                .fillMaxSize()</span>
+<span class="nc" id="L552">                .padding(top = 100.dp),</span>
+<span class="nc" id="L553">            horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L554">            verticalArrangement = Arrangement.spacedBy(60.dp)</span>
         ) {
 
-<span class="nc" id="L202">            Column(</span>
-<span class="nc" id="L203">                horizontalAlignment = Alignment.CenterHorizontally,</span>
-<span class="nc" id="L204">                verticalArrangement = Arrangement.spacedBy(30.dp)</span>
+<span class="nc" id="L557">            Column(</span>
+<span class="nc" id="L558">                horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L559">                verticalArrangement = Arrangement.spacedBy(30.dp)</span>
             ) {
-<span class="nc" id="L206">                Image(</span>
-<span class="nc" id="L207">                    modifier = Modifier</span>
-<span class="nc" id="L208">                        .size(120.dp),</span>
-<span class="nc" id="L209">                    painter = painterResource(id = R.drawable.logo),</span>
-<span class="nc" id="L210">                    contentDescription = stringResource(R.string.app_name)</span>
+<span class="nc" id="L561">                Image(</span>
+<span class="nc" id="L562">                    modifier = Modifier.size(120.dp),</span>
+<span class="nc" id="L563">                    painter = painterResource(id = R.drawable.logo),</span>
+<span class="nc" id="L564">                    contentDescription = stringResource(R.string.app_name)</span>
                 )
-<span class="nc" id="L212">                Text(</span>
-<span class="nc" id="L213">                    text = &quot;VIDAY&quot;,</span>
-<span class="nc" id="L214">                    style = MaterialTheme.typography.displayLarge,</span>
-<span class="nc" id="L215">                    textAlign = TextAlign.Center,</span>
-<span class="nc" id="L216">                    color = MaterialTheme.colorScheme.onBackground</span>
+<span class="nc" id="L566">                Text(</span>
+<span class="nc" id="L567">                    text = &quot;VIDAY&quot;,</span>
+<span class="nc" id="L568">                    style = MaterialTheme.typography.displayLarge,</span>
+<span class="nc" id="L569">                    textAlign = TextAlign.Center,</span>
+<span class="nc" id="L570">                    color = MaterialTheme.colorScheme.onBackground</span>
                 )
-<span class="nc" id="L218">            }</span>
+<span class="nc" id="L572">            }</span>
 
-<span class="nc" id="L220">            Column() {</span>
-<span class="nc" id="L221">                UsernameInputField(</span>
-<span class="nc" id="L222">                    username = username,</span>
-<span class="nc" id="L223">                    onUsernameChange = onUsernameChange,</span>
-<span class="nc" id="L224">                    isLoading = isLoading</span>
-                )
-
-<span class="nc" id="L227">                PasswordInputField(</span>
-<span class="nc" id="L228">                    password = password,</span>
-<span class="nc" id="L229">                    onPasswordChange = onPasswordChange,</span>
-<span class="nc" id="L230">                    isLoading = isLoading</span>
+<span class="nc" id="L574">            Column() {</span>
+<span class="nc" id="L575">                UsernameInputField(</span>
+<span class="nc" id="L576">                    username = username,</span>
+<span class="nc" id="L577">                    onUsernameChange = onUsernameChange,</span>
+<span class="nc" id="L578">                    isLoading = isLoading</span>
                 )
 
-<span class="nc" id="L233">                TextButton(</span>
-<span class="nc" id="L234">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L235">                    onClick = onTogglePasswordDialog,</span>
-<span class="nc bnc" id="L236" title="All 2 branches missed.">                    enabled = !isLoading</span>
-<span class="nc" id="L237">                ) {</span>
-<span class="nc" id="L238">                    Row(</span>
-<span class="nc" id="L239">                        modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L240">                        verticalAlignment = Alignment.CenterVertically,</span>
-<span class="nc" id="L241">                        horizontalArrangement = Arrangement.Center</span>
+<span class="nc" id="L581">                PasswordInputField(</span>
+<span class="nc" id="L582">                    password = password,</span>
+<span class="nc" id="L583">                    onPasswordChange = onPasswordChange,</span>
+<span class="nc" id="L584">                    isLoading = isLoading</span>
+                )
+
+<span class="nc" id="L587">                TextButton(</span>
+<span class="nc" id="L588">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L589">                    onClick = onTogglePasswordDialog,</span>
+<span class="nc bnc" id="L590" title="All 2 branches missed.">                    enabled = !isLoading</span>
+<span class="nc" id="L591">                ) {</span>
+<span class="nc" id="L592">                    Row(</span>
+<span class="nc" id="L593">                        modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L594">                        verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L595">                        horizontalArrangement = Arrangement.Center</span>
                     ) {
-<span class="nc" id="L243">                        Spacer(modifier = Modifier.size(16.dp))</span>
-<span class="nc" id="L244">                    }</span>
-<span class="nc" id="L245">                }</span>
+<span class="nc" id="L597">                        Spacer(modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L598">                    }</span>
+<span class="nc" id="L599">                }</span>
 
-<span class="nc" id="L247">                Button(</span>
-<span class="nc" id="L248">                    onClick = onLoginClick,</span>
-<span class="nc" id="L249">                    modifier = Modifier</span>
-<span class="nc" id="L250">                        .fillMaxWidth()</span>
-<span class="nc" id="L251">                        .height(50.dp),</span>
-<span class="nc bnc" id="L252" title="All 8 branches missed.">                    enabled = username.isNotBlank() &amp;&amp; password.length &gt;= 6 &amp;&amp; !isLoading,</span>
-<span class="nc" id="L253">                    shape = RoundedCornerShape(12.dp)</span>
-<span class="nc" id="L254">                ) {</span>
-<span class="nc bnc" id="L255" title="All 2 branches missed.">                    if (isLoading) {</span>
-<span class="nc" id="L256">                        CircularProgressIndicator(</span>
-<span class="nc" id="L257">                            modifier = Modifier.size(24.dp),</span>
-<span class="nc" id="L258">                            color = MaterialTheme.colorScheme.onPrimary,</span>
-<span class="nc" id="L259">                            strokeWidth = 2.dp</span>
+<span class="nc" id="L601">                Button(</span>
+<span class="nc" id="L602">                    onClick = onLoginClick,</span>
+<span class="nc" id="L603">                    modifier = Modifier</span>
+<span class="nc" id="L604">                        .fillMaxWidth()</span>
+<span class="nc" id="L605">                        .height(50.dp),</span>
+<span class="nc bnc" id="L606" title="All 8 branches missed.">                    enabled = username.isNotBlank() &amp;&amp; password.length &gt;= 6 &amp;&amp; !isLoading,</span>
+<span class="nc" id="L607">                    shape = RoundedCornerShape(12.dp)</span>
+<span class="nc" id="L608">                ) {</span>
+<span class="nc bnc" id="L609" title="All 2 branches missed.">                    if (isLoading) {</span>
+<span class="nc" id="L610">                        CircularProgressIndicator(</span>
+<span class="nc" id="L611">                            modifier = Modifier.size(24.dp),</span>
+<span class="nc" id="L612">                            color = MaterialTheme.colorScheme.onPrimary,</span>
+<span class="nc" id="L613">                            strokeWidth = 2.dp</span>
                         )
-<span class="nc" id="L261">                    } else {</span>
-<span class="nc" id="L262">                        Text(</span>
-<span class="nc" id="L263">                            text = stringResource(R.string.login),</span>
-<span class="nc" id="L264">                            style = MaterialTheme.typography.titleLarge,</span>
+<span class="nc" id="L615">                    } else {</span>
+<span class="nc" id="L616">                        Text(</span>
+<span class="nc" id="L617">                            text = stringResource(R.string.login),</span>
+<span class="nc" id="L618">                            style = MaterialTheme.typography.titleLarge</span>
                         )
                     }
-<span class="nc" id="L267">                }</span>
-<span class="nc" id="L268">                TextButton(</span>
-<span class="nc bnc" id="L269" title="All 2 branches missed.">                    onClick = { toSignUp() },</span>
-<span class="nc bnc" id="L270" title="All 2 branches missed.">                    enabled = !isLoading</span>
-<span class="nc" id="L271">                ) {</span>
-<span class="nc" id="L272">                    Text(</span>
-<span class="nc" id="L273">                        text = stringResource(R.string.create_account),</span>
-<span class="nc" id="L274">                        color = MaterialTheme.colorScheme.primary,</span>
-<span class="nc" id="L275">                        modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L276">                        style = MaterialTheme.typography.titleSmall,</span>
-<span class="nc" id="L277">                        textAlign = TextAlign.Center</span>
+<span class="nc" id="L621">                }</span>
+<span class="nc" id="L622">                TextButton(</span>
+<span class="nc bnc" id="L623" title="All 2 branches missed.">                    onClick = { toSignUp() },</span>
+<span class="nc bnc" id="L624" title="All 2 branches missed.">                    enabled = !isLoading</span>
+<span class="nc" id="L625">                ) {</span>
+<span class="nc" id="L626">                    Text(</span>
+<span class="nc" id="L627">                        text = stringResource(R.string.create_account),</span>
+<span class="nc" id="L628">                        color = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L629">                        modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L630">                        style = MaterialTheme.typography.titleSmall,</span>
+<span class="nc" id="L631">                        textAlign = TextAlign.Center</span>
                     )
-<span class="nc" id="L279">                }</span>
-<span class="nc" id="L280">            }</span>
-<span class="nc" id="L281">        }</span>
-<span class="nc" id="L282">    }</span>
+<span class="nc" id="L633">                }</span>
+<span class="nc" id="L634">            }</span>
+<span class="nc" id="L635">        }</span>
+<span class="nc" id="L636">    }</span>
 
-<span class="nc bnc" id="L284" title="All 2 branches missed.">    if (showPasswordDialog) {</span>
-<span class="nc" id="L285">        PasswordRequirementsDialog(onDismiss = onTogglePasswordDialog)</span>
+<span class="nc bnc" id="L638" title="All 2 branches missed.">    if (showPasswordDialog) {</span>
+<span class="nc" id="L639">        PasswordRequirementsDialog(onDismiss = onTogglePasswordDialog)</span>
     }
-<span class="nc" id="L287">}</span>
+<span class="nc" id="L641">}</span>
 
 @Preview
 @Composable
-<span class="nc bnc" id="L291" title="All 4 branches missed.">fun LoginEmptyFormPreview() {</span>
-<span class="nc" id="L292">    VidayTheme(dynamicColor = false, darkTheme = false) {</span>
-<span class="nc" id="L293">        LoginForm(username = &quot;&quot;, password = &quot;&quot;)</span>
-<span class="nc" id="L294">    }</span>
-<span class="nc" id="L295">}</span>
-
-
-@Preview
-@Composable
-<span class="nc bnc" id="L300" title="All 4 branches missed.">fun LoginEmptyFormPreviewDark() {</span>
-<span class="nc" id="L301">    VidayTheme(dynamicColor = false, darkTheme = true) {</span>
-<span class="nc" id="L302">        LoginForm(username = &quot;&quot;, password = &quot;&quot;)</span>
-<span class="nc" id="L303">    }</span>
-<span class="nc" id="L304">}</span>
+<span class="nc bnc" id="L645" title="All 4 branches missed.">fun LoginEmptyFormPreview() {</span>
+<span class="nc" id="L646">    VidayTheme(dynamicColor = false, darkTheme = false) {</span>
+<span class="nc" id="L647">        LoginForm(username = &quot;&quot;, password = &quot;&quot;)</span>
+<span class="nc" id="L648">    }</span>
+<span class="nc" id="L649">}</span>
 
 @Preview
 @Composable
-<span class="nc bnc" id="L308" title="All 4 branches missed.">fun LoginFormPreview() {</span>
-<span class="nc" id="L309">    VidayTheme(dynamicColor = false, darkTheme = false) {</span>
-<span class="nc" id="L310">        LoginForm(username = &quot;ps&quot;, password = &quot;12345678&quot;)</span>
-<span class="nc" id="L311">    }</span>
-<span class="nc" id="L312">}</span>
-
+<span class="nc bnc" id="L653" title="All 4 branches missed.">fun LoginEmptyFormPreviewDark() {</span>
+<span class="nc" id="L654">    VidayTheme(dynamicColor = false, darkTheme = true) {</span>
+<span class="nc" id="L655">        LoginForm(username = &quot;&quot;, password = &quot;&quot;)</span>
+<span class="nc" id="L656">    }</span>
+<span class="nc" id="L657">}</span>
 
 @Preview
 @Composable
-<span class="nc bnc" id="L317" title="All 4 branches missed.">fun LoginFormPreviewDark() {</span>
-<span class="nc" id="L318">    VidayTheme(dynamicColor = false, darkTheme = true) {</span>
-<span class="nc" id="L319">        LoginForm(username = &quot;ps&quot;, password = &quot;12345678&quot;)</span>
-<span class="nc" id="L320">    }</span>
-<span class="nc" id="L321">}</span>
+<span class="nc bnc" id="L661" title="All 4 branches missed.">fun LoginFormPreview() {</span>
+<span class="nc" id="L662">    VidayTheme(dynamicColor = false, darkTheme = false) {</span>
+<span class="nc" id="L663">        LoginForm(username = &quot;ps&quot;, password = &quot;12345678&quot;)</span>
+<span class="nc" id="L664">    }</span>
+<span class="nc" id="L665">}</span>
+
+@Preview
+@Composable
+<span class="nc bnc" id="L669" title="All 4 branches missed.">fun LoginFormPreviewDark() {</span>
+<span class="nc" id="L670">    VidayTheme(dynamicColor = false, darkTheme = true) {</span>
+<span class="nc" id="L671">        LoginForm(username = &quot;ps&quot;, password = &quot;12345678&quot;)</span>
+<span class="nc" id="L672">    }</span>
+<span class="nc" id="L673">}</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

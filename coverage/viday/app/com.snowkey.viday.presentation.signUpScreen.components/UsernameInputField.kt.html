@@ -23,39 +23,40 @@ fun UsernameInputField(
     username: String,
 <span class="nc bnc" id="L24" title="All 2 branches missed.">    onUsernameChange: (String) -&gt; Unit = {},</span>
 <span class="nc bnc" id="L25" title="All 2 branches missed.">    isLoading: Boolean = false,</span>
-<span class="nc bnc" id="L26" title="All 2 branches missed.">    enabled: Boolean = !isLoading</span>
-<span class="nc bnc" id="L27" title="All 32 branches missed.">) {</span>
-<span class="nc" id="L28">    var isUsernameFocused by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L29">    OutlinedTextField(</span>
-<span class="nc" id="L30">        value = username,</span>
-<span class="nc" id="L31">        onValueChange = onUsernameChange,</span>
-<span class="nc" id="L32">        label = {</span>
-<span class="nc bnc" id="L33" title="All 6 branches missed.">            if (username.isEmpty() &amp;&amp; !isUsernameFocused) {</span>
-<span class="nc" id="L34">                Text(</span>
-<span class="nc" id="L35">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L36">                    text = stringResource(R.string.username),</span>
-<span class="nc" id="L37">                    color = MaterialTheme.colorScheme.onSurface,</span>
-<span class="nc" id="L38">                    textAlign = TextAlign.Center,</span>
-<span class="nc" id="L39">                    style = MaterialTheme.typography.titleSmall</span>
+<span class="nc bnc" id="L26" title="All 4 branches missed.">    enabled: Boolean = !isLoading,</span>
+<span class="nc" id="L27">    label: String? = null</span>
+<span class="nc bnc" id="L28" title="All 38 branches missed.">) {</span>
+<span class="nc" id="L29">    var isUsernameFocused by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L30">    OutlinedTextField(</span>
+<span class="nc" id="L31">        value = username,</span>
+<span class="nc" id="L32">        onValueChange = onUsernameChange,</span>
+<span class="nc" id="L33">        label = {</span>
+<span class="nc bnc" id="L34" title="All 6 branches missed.">            if (username.isEmpty() &amp;&amp; !isUsernameFocused) {</span>
+<span class="nc" id="L35">                Text(</span>
+<span class="nc" id="L36">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc bnc" id="L37" title="All 2 branches missed.">                    text = label ?: stringResource(R.string.username),</span>
+<span class="nc" id="L38">                    color = MaterialTheme.colorScheme.onSurface,</span>
+<span class="nc" id="L39">                    textAlign = TextAlign.Center,</span>
+<span class="nc" id="L40">                    style = MaterialTheme.typography.titleSmall</span>
                 )
             }
-<span class="nc" id="L42">        },</span>
-<span class="nc" id="L43">        modifier = Modifier</span>
-<span class="nc" id="L44">            .fillMaxWidth()</span>
-<span class="nc" id="L45">            .onFocusChanged { focusState -&gt;</span>
-<span class="nc" id="L46">                isUsernameFocused = focusState.isFocused</span>
-<span class="nc" id="L47">            },</span>
-<span class="nc" id="L48">        singleLine = true,</span>
-<span class="nc" id="L49">        enabled = enabled,</span>
-<span class="nc" id="L50">        colors = OutlinedTextFieldDefaults.colors(</span>
-<span class="nc" id="L51">            focusedBorderColor = MaterialTheme.colorScheme.primary,</span>
-<span class="nc" id="L52">            unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)</span>
+<span class="nc" id="L43">        },</span>
+<span class="nc" id="L44">        modifier = Modifier</span>
+<span class="nc" id="L45">            .fillMaxWidth()</span>
+<span class="nc" id="L46">            .onFocusChanged { focusState -&gt;</span>
+<span class="nc" id="L47">                isUsernameFocused = focusState.isFocused</span>
+<span class="nc" id="L48">            },</span>
+<span class="nc" id="L49">        singleLine = true,</span>
+<span class="nc" id="L50">        enabled = enabled,</span>
+<span class="nc" id="L51">        colors = OutlinedTextFieldDefaults.colors(</span>
+<span class="nc" id="L52">            focusedBorderColor = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L53">            unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)</span>
         ),
-<span class="nc" id="L54">        textStyle = MaterialTheme.typography.titleSmall.copy(</span>
-<span class="nc" id="L55">            textAlign = TextAlign.Center,</span>
-<span class="nc" id="L56">            color = MaterialTheme.colorScheme.onBackground</span>
+<span class="nc" id="L55">        textStyle = MaterialTheme.typography.titleSmall.copy(</span>
+<span class="nc" id="L56">            textAlign = TextAlign.Center,</span>
+<span class="nc" id="L57">            color = MaterialTheme.colorScheme.onBackground</span>
         ),
-<span class="nc" id="L58">        shape = RoundedCornerShape(12.dp),</span>
+<span class="nc" id="L59">        shape = RoundedCornerShape(12.dp),</span>
     )
-<span class="nc" id="L60">}</span>
+<span class="nc" id="L61">}</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

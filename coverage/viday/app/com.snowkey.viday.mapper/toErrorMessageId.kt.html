@@ -7,44 +7,53 @@ import com.snowkey.viday.model.UserError
 import com.snowkey.viday.model.VideoError
 
 fun AuthError.toErrorMessageId(): Int {
-<span class="nc bnc" id="L10" title="All 5 branches missed.">    return when (this) {</span>
+<span class="nc bnc" id="L10" title="All 12 branches missed.">    return when (this) {</span>
 <span class="nc" id="L11">        AuthError.OK -&gt; R.string.success</span>
-<span class="nc" id="L12">        AuthError.INVALID_CREDENTIALS -&gt; R.string.access_error</span>
+<span class="nc" id="L12">        AuthError.INVALID_CREDENTIALS -&gt; R.string.invalid_credentials</span>
 <span class="nc" id="L13">        AuthError.NETWORK_ERROR -&gt; R.string.network_error</span>
 <span class="nc" id="L14">        AuthError.SERVER_ERROR -&gt; R.string.server_error</span>
 <span class="nc" id="L15">        AuthError.UNKNOWN_ERROR -&gt; R.string.unknown_error</span>
+<span class="nc" id="L16">        AuthError.CAPTCHA_REQUIRED -&gt; R.string.captcha_required</span>
+<span class="nc" id="L17">        AuthError.RESEND_TOO_SOON -&gt; R.string.resend_too_soon</span>
+<span class="nc" id="L18">        AuthError.CHALLENGE_EXPIRED -&gt; R.string.code_expired</span>
+<span class="nc" id="L19">        AuthError.EMAIL_DELIVERY_FAILED -&gt; R.string.email_delivery_error</span>
+<span class="nc" id="L20">        AuthError.USER_ALREADY_EXISTS -&gt; R.string.user_already_exists</span>
+<span class="nc" id="L21">        AuthError.VALIDATION_ERROR -&gt; R.string.validation_error</span>
+        AuthError.TWO_FACTOR_REQUIRED,
+        AuthError.PASSWORD_CHANGE_REQUIRED,
+<span class="nc" id="L24">        AuthError.ACCOUNT_LOCKED -&gt; R.string.unknown_error</span>
     }
 }
 
 fun VideoError.toErrorMessageId(): Int =
-<span class="nc bnc" id="L20" title="All 4 branches missed.">    when (this) {</span>
-<span class="nc" id="L21">        VideoError.SERVER_ERROR -&gt; R.string.server_error</span>
-<span class="nc" id="L22">        VideoError.ACCESS_ERROR -&gt; R.string.access_error</span>
-<span class="nc" id="L23">        VideoError.NETWORK_ERROR -&gt; R.string.network_error</span>
-<span class="nc" id="L24">        else -&gt; R.string.unknown_error</span>
-<span class="nc" id="L25">    }</span>
+<span class="nc bnc" id="L29" title="All 4 branches missed.">    when (this) {</span>
+<span class="nc" id="L30">        VideoError.SERVER_ERROR -&gt; R.string.server_error</span>
+<span class="nc" id="L31">        VideoError.ACCESS_ERROR -&gt; R.string.access_error</span>
+<span class="nc" id="L32">        VideoError.NETWORK_ERROR -&gt; R.string.network_error</span>
+<span class="nc" id="L33">        else -&gt; R.string.unknown_error</span>
+<span class="nc" id="L34">    }</span>
 
 fun PlaylistError.toErrorMessageId(): Int =
-<span class="nc bnc" id="L28" title="All 8 branches missed.">    when (this) {</span>
-<span class="nc" id="L29">        PlaylistError.OK -&gt; R.string.success</span>
-<span class="nc" id="L30">        PlaylistError.ACCESS_ERROR -&gt; R.string.access_error</span>
-<span class="nc" id="L31">        PlaylistError.FORBIDDEN -&gt; R.string.playlist_forbidden_error</span>
-<span class="nc" id="L32">        PlaylistError.NOT_FOUND -&gt; R.string.unknown_error</span>
-<span class="nc" id="L33">        PlaylistError.CONTENT_ALREADY_EXISTS -&gt; R.string.playlist_conflict_error</span>
-<span class="nc" id="L34">        PlaylistError.NETWORK_ERROR -&gt; R.string.network_error</span>
-<span class="nc" id="L35">        PlaylistError.SERVER_ERROR -&gt; R.string.server_error</span>
-<span class="nc" id="L36">        PlaylistError.UNKNOWN_ERROR -&gt; R.string.unknown_error</span>
-<span class="nc" id="L37">    }</span>
+<span class="nc bnc" id="L37" title="All 8 branches missed.">    when (this) {</span>
+<span class="nc" id="L38">        PlaylistError.OK -&gt; R.string.success</span>
+<span class="nc" id="L39">        PlaylistError.ACCESS_ERROR -&gt; R.string.access_error</span>
+<span class="nc" id="L40">        PlaylistError.FORBIDDEN -&gt; R.string.playlist_forbidden_error</span>
+<span class="nc" id="L41">        PlaylistError.NOT_FOUND -&gt; R.string.unknown_error</span>
+<span class="nc" id="L42">        PlaylistError.CONTENT_ALREADY_EXISTS -&gt; R.string.playlist_conflict_error</span>
+<span class="nc" id="L43">        PlaylistError.NETWORK_ERROR -&gt; R.string.network_error</span>
+<span class="nc" id="L44">        PlaylistError.SERVER_ERROR -&gt; R.string.server_error</span>
+<span class="nc" id="L45">        PlaylistError.UNKNOWN_ERROR -&gt; R.string.unknown_error</span>
+<span class="nc" id="L46">    }</span>
 
 fun UserError.toErrorMessageId(): Int =
-<span class="nc bnc" id="L40" title="All 8 branches missed.">    when (this) {</span>
-<span class="nc" id="L41">        UserError.OK -&gt; R.string.success</span>
-<span class="nc" id="L42">        UserError.ACCESS_ERROR -&gt; R.string.access_error</span>
-<span class="nc" id="L43">        UserError.ALREADY_FOLLOWING -&gt; R.string.already_following_error</span>
-<span class="nc" id="L44">        UserError.NOT_FOUND -&gt; R.string.unknown_error</span>
-<span class="nc" id="L45">        UserError.NETWORK_ERROR -&gt; R.string.network_error</span>
-<span class="nc" id="L46">        UserError.SERVER_ERROR -&gt; R.string.server_error</span>
-<span class="nc" id="L47">        UserError.UNKNOWN_ERROR -&gt; R.string.unknown_error</span>
-<span class="nc" id="L48">        UserError.ALREADY_CREATOR -&gt; R.string.unknown_error</span>
-<span class="nc" id="L49">    }</span>
+<span class="nc bnc" id="L49" title="All 8 branches missed.">    when (this) {</span>
+<span class="nc" id="L50">        UserError.OK -&gt; R.string.success</span>
+<span class="nc" id="L51">        UserError.ACCESS_ERROR -&gt; R.string.access_error</span>
+<span class="nc" id="L52">        UserError.ALREADY_FOLLOWING -&gt; R.string.already_following_error</span>
+<span class="nc" id="L53">        UserError.NOT_FOUND -&gt; R.string.unknown_error</span>
+<span class="nc" id="L54">        UserError.NETWORK_ERROR -&gt; R.string.network_error</span>
+<span class="nc" id="L55">        UserError.SERVER_ERROR -&gt; R.string.server_error</span>
+<span class="nc" id="L56">        UserError.UNKNOWN_ERROR -&gt; R.string.unknown_error</span>
+<span class="nc" id="L57">        UserError.ALREADY_CREATOR -&gt; R.string.unknown_error</span>
+<span class="nc" id="L58">    }</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
