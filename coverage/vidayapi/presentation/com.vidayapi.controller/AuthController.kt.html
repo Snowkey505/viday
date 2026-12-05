@@ -4,24 +4,33 @@ import com.vidayapi.dto.requests.LoginRequest
 import com.vidayapi.dto.requests.PasswordChangeRequest
 import com.vidayapi.dto.requests.PasswordRecoveryConfirmRequest
 import com.vidayapi.dto.requests.PasswordRecoveryRequest
+import com.vidayapi.dto.requests.ResendTwoFactorRequest
 import com.vidayapi.dto.requests.SignUpRequest
 import com.vidayapi.dto.requests.VerifyTwoFactorRequest
 import com.vidayapi.dto.responses.AccountLockedResponse
+import com.vidayapi.dto.responses.CaptchaRequiredResponse
+import com.vidayapi.dto.responses.CaptchaResponse
 import com.vidayapi.dto.responses.InvalidCredentialsResponse
 import com.vidayapi.dto.responses.LoginResponse
 import com.vidayapi.dto.responses.MessageResponse
 import com.vidayapi.dto.responses.PasswordChangeRequiredResponse
+import com.vidayapi.dto.responses.ResendTooSoonResponse
+import com.vidayapi.dto.responses.ResendTwoFactorResponse
 import com.vidayapi.dto.responses.TwoFactorChallengeResponse
 import com.vidayapi.dto.responses.UserResponse
 import com.vidayapi.model.Error
-import com.vidayapi.service.LoginOutcome
-import com.vidayapi.service.TwoFactorOutcome
 import com.vidayapi.service.AuthenticationService
+import com.vidayapi.service.CaptchaService
+import com.vidayapi.service.LoginOutcome
+import com.vidayapi.service.ResendOutcome
+import com.vidayapi.service.TwoFactorOutcome
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
@@ -37,162 +46,277 @@ import org.springframework.web.bind.annotation.RestController
  *     * 202 + challengeId — включён второй фактор, нужен код из письма;
  *     * 200 + passwordChangeToken — пароль просрочен, доступен только его смена;
  *     * 401 + attemptsRemaining — неверный пароль;
+ *     * 400 + captchaRequired — после 3 ошибок нужна CAPTCHA;
  *     * 423 + lockedUntil — превышен лимит попыток;
- *  2. POST /api/auth/2fa/verify — код из письма; выдаёт JWT либо
+ *  2. GET /api/auth/captcha?username=... — картинка CAPTCHA;
+ *  3. POST /api/auth/2fa/verify — код из письма; выдаёт JWT либо
  *     ограниченный токен смены пароля;
- *  3. POST /api/auth/recovery/request|confirm — восстановление после блокировки.
+ *  4. POST /api/auth/2fa/resend — повторная отправка кода (не чаще 1 раза
+ *     в минуту);
+ *  5. POST /api/auth/recovery/request|confirm — восстановление после блокировки.
  */
-<span class="fc" id="L45">@RestController</span>
+<span class="fc" id="L58">@RestController</span>
 @RequestMapping(&quot;/api/auth&quot;)
-<span class="fc" id="L47">class AuthController(</span>
-<span class="fc" id="L48">    private val authenticationService: AuthenticationService,</span>
+<span class="fc" id="L60">class AuthController(</span>
+<span class="fc" id="L61">    private val authenticationService: AuthenticationService,</span>
+<span class="fc" id="L62">    private val captchaService: CaptchaService,</span>
 ) {
-<span class="fc" id="L50">    private val logger = LoggerFactory.getLogger(AuthController::class.java)</span>
+<span class="fc" id="L64">    private val logger = LoggerFactory.getLogger(AuthController::class.java)</span>
 
     @PostMapping(&quot;/login&quot;)
     fun login(@RequestBody request: LoginRequest): ResponseEntity&lt;Any&gt; =
-<span class="pc bpc" id="L54" title="1 of 2 branches missed.">        authenticationService.login(request.username, request.password).fold(</span>
+<span class="fc" id="L68">        authenticationService.login(</span>
+<span class="fc" id="L69">            username = request.username,</span>
+<span class="fc" id="L70">            password = request.password,</span>
+<span class="fc" id="L71">            captchaId = request.captchaId,</span>
+<span class="fc" id="L72">            captchaAnswer = request.captchaAnswer,</span>
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">        ).fold(</span>
             onSuccess = { outcome -&gt;
-<span class="fc" id="L56">                when (outcome) {</span>
-<span class="fc bfc" id="L57" title="All 2 branches covered.">                    is LoginOutcome.Authenticated -&gt;</span>
-<span class="fc" id="L58">                        ResponseEntity.ok(LoginResponse(token = outcome.token))</span>
+<span class="fc" id="L75">                when (outcome) {</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">                    is LoginOutcome.Authenticated -&gt;</span>
+<span class="fc" id="L77">                        ResponseEntity.ok(LoginResponse(token = outcome.token))</span>
 
-<span class="fc bfc" id="L60" title="All 2 branches covered.">                    is LoginOutcome.TwoFactorRequired -&gt;</span>
-<span class="fc" id="L61">                        ResponseEntity.accepted().body(</span>
-<span class="fc" id="L62">                            TwoFactorChallengeResponse(</span>
-<span class="fc" id="L63">                                challengeId = outcome.challengeId,</span>
-<span class="fc" id="L64">                                channel = outcome.channel,</span>
-<span class="fc" id="L65">                                emailMasked = outcome.emailMasked,</span>
+<span class="fc bfc" id="L79" title="All 2 branches covered.">                    is LoginOutcome.TwoFactorRequired -&gt;</span>
+<span class="fc" id="L80">                        ResponseEntity.accepted().body(</span>
+<span class="fc" id="L81">                            TwoFactorChallengeResponse(</span>
+<span class="fc" id="L82">                                challengeId = outcome.challengeId,</span>
+<span class="fc" id="L83">                                channel = outcome.channel,</span>
+<span class="fc" id="L84">                                emailMasked = outcome.emailMasked,</span>
+<span class="fc" id="L85">                                resendAvailableInSeconds = outcome.resendAvailableInSeconds,</span>
+<span class="fc" id="L86">                                codeExpiresInSeconds = outcome.codeExpiresInSeconds,</span>
                             ),
                         )
 
-<span class="pc bpc" id="L69" title="1 of 2 branches missed.">                    is LoginOutcome.PasswordChangeRequired -&gt;</span>
-<span class="nc" id="L70">                        ResponseEntity.ok(</span>
-<span class="nc" id="L71">                            PasswordChangeRequiredResponse(passwordChangeToken = outcome.passwordChangeToken),</span>
+<span class="pc bpc" id="L90" title="1 of 2 branches missed.">                    is LoginOutcome.PasswordChangeRequired -&gt;</span>
+<span class="nc" id="L91">                        ResponseEntity.ok(</span>
+<span class="nc" id="L92">                            PasswordChangeRequiredResponse(passwordChangeToken = outcome.passwordChangeToken),</span>
                         )
 
-<span class="fc bfc" id="L74" title="All 2 branches covered.">                    is LoginOutcome.InvalidCredentials -&gt;</span>
-<span class="fc" id="L75">                        ResponseEntity.status(401).body(</span>
-<span class="fc" id="L76">                            InvalidCredentialsResponse(attemptsRemaining = outcome.attemptsRemaining),</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">                    is LoginOutcome.InvalidCredentials -&gt;</span>
+<span class="fc" id="L96">                        ResponseEntity.status(401).body(</span>
+<span class="fc" id="L97">                            InvalidCredentialsResponse(</span>
+<span class="fc" id="L98">                                attemptsRemaining = outcome.attemptsRemaining,</span>
+<span class="fc" id="L99">                                captchaRequired = outcome.captchaRequired,</span>
+                            ),
                         )
 
-<span class="fc" id="L79">                    is LoginOutcome.Locked -&gt;</span>
-<span class="fc" id="L80">                        ResponseEntity.status(423).body(</span>
-<span class="fc" id="L81">                            AccountLockedResponse(lockedUntil = outcome.lockedUntil.toString()),</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">                    is LoginOutcome.CaptchaRequired -&gt;</span>
+<span class="fc" id="L104">                        ResponseEntity.badRequest().body(</span>
+<span class="fc" id="L105">                            CaptchaRequiredResponse(</span>
+<span class="fc" id="L106">                                attemptsRemaining = outcome.attemptsRemaining,</span>
+<span class="fc" id="L107">                                failedAttempts = outcome.failedAttempts,</span>
+                            ),
                         )
-<span class="fc" id="L83">                }</span>
+
+<span class="fc" id="L111">                    is LoginOutcome.Locked -&gt;</span>
+<span class="fc" id="L112">                        ResponseEntity.status(423).body(</span>
+<span class="fc" id="L113">                            AccountLockedResponse(lockedUntil = outcome.lockedUntil.toString()),</span>
+                        )
+<span class="fc" id="L115">                }</span>
             },
-<span class="nc" id="L85">            onFailure = { error -&gt; internalError(&quot;Login failed&quot;, error) },</span>
-<span class="fc" id="L86">        )</span>
+<span class="nc" id="L117">            onFailure = { error -&gt; authFailure(&quot;Login failed&quot;, error) },</span>
+<span class="fc" id="L118">        )</span>
+
+    /**
+     * CAPTCHA можно запросить для любого username: endpoint не проверяет
+     * существование аккаунта и не раскрывает его.
+     */
+    @GetMapping(&quot;/captcha&quot;)
+    fun captcha(@RequestParam username: String): ResponseEntity&lt;Any&gt; =
+<span class="nc bnc" id="L126" title="All 2 branches missed.">        captchaService.createCaptcha(username).fold(</span>
+            onSuccess = { creation -&gt;
+<span class="nc" id="L128">                ResponseEntity.ok(</span>
+<span class="nc" id="L129">                    CaptchaResponse(</span>
+<span class="nc" id="L130">                        captchaId = creation.captchaId,</span>
+<span class="nc" id="L131">                        imageBase64 = creation.imageBase64,</span>
+<span class="nc" id="L132">                        mimeType = creation.mimeType,</span>
+<span class="nc" id="L133">                        expiresInSeconds = creation.expiresInSeconds,</span>
+                    ),
+<span class="nc" id="L135">                )</span>
+            },
+            onFailure = { error -&gt;
+<span class="nc" id="L138">                when (error) {</span>
+<span class="nc bnc" id="L139" title="All 2 branches missed.">                    is Error.ValidationFailed -&gt; ResponseEntity.badRequest().body(</span>
+<span class="nc" id="L140">                        mapOf(&quot;error&quot; to error.details),</span>
+                    )
+
+<span class="nc" id="L143">                    else -&gt; internalError(&quot;Captcha generation failed&quot;, error)</span>
+<span class="nc" id="L144">                }</span>
+            },
+<span class="nc" id="L146">        )</span>
 
     @PostMapping(&quot;/register&quot;)
     fun register(@RequestBody request: SignUpRequest): ResponseEntity&lt;Any&gt; =
-<span class="pc bpc" id="L90" title="1 of 2 branches missed.">        authenticationService.register(request.username, request.password, request.email).fold(</span>
+<span class="pc bpc" id="L150" title="1 of 2 branches missed.">        authenticationService.register(request.username, request.password, request.email).fold(</span>
             onSuccess = { user -&gt;
-<span class="fc" id="L92">                ResponseEntity.status(201).body(</span>
-<span class="fc" id="L93">                    UserResponse(</span>
-<span class="pc bpc" id="L94" title="1 of 2 branches missed.">                        id = user.id?.toLong() ?: 0L,</span>
-<span class="fc" id="L95">                        username = user.username,</span>
-<span class="fc" id="L96">                        role = user.role.name,</span>
+<span class="fc" id="L152">                ResponseEntity.status(201).body(</span>
+<span class="fc" id="L153">                    UserResponse(</span>
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">                        id = user.id?.toLong() ?: 0L,</span>
+<span class="fc" id="L155">                        username = user.username,</span>
+<span class="fc" id="L156">                        role = user.role.name,</span>
                     ),
-<span class="fc" id="L98">                )</span>
+<span class="fc" id="L158">                )</span>
             },
             onFailure = { error -&gt;
-<span class="nc" id="L101">                when (error) {</span>
-<span class="nc bnc" id="L102" title="All 2 branches missed.">                    is Error.AlreadyExists -&gt;</span>
-<span class="nc" id="L103">                        ResponseEntity.status(409).body(mapOf(&quot;error&quot; to &quot;User already exists&quot;))</span>
-<span class="nc bnc" id="L104" title="All 2 branches missed.">                    is Error.ValidationFailed -&gt; ResponseEntity.status(400).body(</span>
-<span class="nc" id="L105">                        mapOf(&quot;error&quot; to &quot;Invalid input&quot;, &quot;details&quot; to error.details),</span>
+<span class="nc" id="L161">                when (error) {</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">                    is Error.AlreadyExists -&gt;</span>
+<span class="nc" id="L163">                        ResponseEntity.status(409).body(mapOf(&quot;error&quot; to &quot;User already exists&quot;))</span>
+
+<span class="nc bnc" id="L165" title="All 2 branches missed.">                    is Error.ValidationFailed -&gt; ResponseEntity.status(400).body(</span>
+<span class="nc" id="L166">                        mapOf(&quot;error&quot; to &quot;Invalid input&quot;, &quot;details&quot; to error.details),</span>
                     )
+
                     else -&gt; {
-<span class="nc" id="L108">                        logger.error(&quot;Registration failed for username='{}'&quot;, request.username, error)</span>
-<span class="nc" id="L109">                        ResponseEntity.status(500).body(mapOf(&quot;error&quot; to &quot;Registration failed&quot;))</span>
+<span class="nc" id="L170">                        logger.error(&quot;Registration failed for username='{}'&quot;, request.username, error)</span>
+<span class="nc" id="L171">                        ResponseEntity.status(500).body(mapOf(&quot;error&quot; to &quot;Registration failed&quot;))</span>
                     }
-<span class="nc" id="L111">                }</span>
+<span class="nc" id="L173">                }</span>
             },
-<span class="fc" id="L113">        )</span>
+<span class="fc" id="L175">        )</span>
 
     @PostMapping(&quot;/2fa/verify&quot;)
     fun verifyTwoFactor(@RequestBody request: VerifyTwoFactorRequest): ResponseEntity&lt;Any&gt; =
-<span class="pc bpc" id="L117" title="1 of 2 branches missed.">        authenticationService.verifyTwoFactor(request.challengeId, request.code).fold(</span>
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">        authenticationService.verifyTwoFactor(request.challengeId, request.code).fold(</span>
             onSuccess = { outcome -&gt;
-<span class="fc" id="L119">                when (outcome) {</span>
-<span class="fc bfc" id="L120" title="All 2 branches covered.">                    is TwoFactorOutcome.Authenticated -&gt;</span>
-<span class="fc" id="L121">                        ResponseEntity.ok(LoginResponse(token = outcome.token))</span>
+<span class="fc" id="L181">                when (outcome) {</span>
+<span class="fc bfc" id="L182" title="All 2 branches covered.">                    is TwoFactorOutcome.Authenticated -&gt;</span>
+<span class="fc" id="L183">                        ResponseEntity.ok(LoginResponse(token = outcome.token))</span>
 
-<span class="fc bfc" id="L123" title="All 2 branches covered.">                    is TwoFactorOutcome.PasswordChangeRequired -&gt;</span>
-<span class="fc" id="L124">                        ResponseEntity.ok(</span>
-<span class="fc" id="L125">                            PasswordChangeRequiredResponse(passwordChangeToken = outcome.passwordChangeToken),</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">                    is TwoFactorOutcome.PasswordChangeRequired -&gt;</span>
+<span class="fc" id="L186">                        ResponseEntity.ok(</span>
+<span class="fc" id="L187">                            PasswordChangeRequiredResponse(passwordChangeToken = outcome.passwordChangeToken),</span>
                         )
 
-<span class="fc bfc" id="L128" title="All 2 branches covered.">                    is TwoFactorOutcome.InvalidCode -&gt;</span>
-<span class="fc" id="L129">                        ResponseEntity.status(401).body(</span>
-<span class="fc" id="L130">                            InvalidCredentialsResponse(</span>
-<span class="fc" id="L131">                                error = &quot;Invalid verification code&quot;,</span>
-<span class="fc" id="L132">                                attemptsRemaining = outcome.attemptsRemaining,</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">                    is TwoFactorOutcome.InvalidCode -&gt;</span>
+<span class="fc" id="L191">                        ResponseEntity.status(401).body(</span>
+<span class="fc" id="L192">                            InvalidCredentialsResponse(</span>
+<span class="fc" id="L193">                                error = &quot;Invalid verification code&quot;,</span>
+<span class="fc" id="L194">                                attemptsRemaining = outcome.attemptsRemaining,</span>
                             ),
                         )
 
-<span class="fc" id="L136">                    is TwoFactorOutcome.ChallengeExpired -&gt;</span>
-<span class="fc" id="L137">                        ResponseEntity.status(400).body(</span>
-<span class="fc" id="L138">                            mapOf(&quot;error&quot; to &quot;Verification challenge expired&quot;, &quot;details&quot; to outcome.reason),</span>
+<span class="fc" id="L198">                    is TwoFactorOutcome.ChallengeExpired -&gt;</span>
+<span class="fc" id="L199">                        ResponseEntity.status(400).body(</span>
+<span class="fc" id="L200">                            mapOf(&quot;error&quot; to &quot;Verification challenge expired&quot;, &quot;details&quot; to outcome.reason),</span>
                         )
-<span class="fc" id="L140">                }</span>
+<span class="fc" id="L202">                }</span>
             },
-<span class="nc" id="L142">            onFailure = { error -&gt; internalError(&quot;Two-factor verification failed&quot;, error) },</span>
-<span class="fc" id="L143">        )</span>
+<span class="nc" id="L204">            onFailure = { error -&gt; internalError(&quot;Two-factor verification failed&quot;, error) },</span>
+<span class="fc" id="L205">        )</span>
+
+    @PostMapping(&quot;/2fa/resend&quot;)
+    fun resendTwoFactor(@RequestBody request: ResendTwoFactorRequest): ResponseEntity&lt;Any&gt; =
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">        authenticationService.resendTwoFactor(request.challengeId).fold(</span>
+            onSuccess = { outcome -&gt;
+<span class="fc" id="L211">                when (outcome) {</span>
+<span class="fc bfc" id="L212" title="All 2 branches covered.">                    is ResendOutcome.Sent -&gt;</span>
+<span class="fc" id="L213">                        ResponseEntity.accepted().body(</span>
+<span class="fc" id="L214">                            ResendTwoFactorResponse(</span>
+<span class="fc" id="L215">                                challengeId = outcome.challengeId,</span>
+<span class="fc" id="L216">                                emailMasked = outcome.emailMasked,</span>
+<span class="fc" id="L217">                                resendAvailableInSeconds = outcome.resendAvailableInSeconds,</span>
+<span class="fc" id="L218">                                codeExpiresInSeconds = outcome.codeExpiresInSeconds,</span>
+                            ),
+                        )
+
+<span class="pc bpc" id="L222" title="1 of 2 branches missed.">                    is ResendOutcome.TooSoon -&gt;</span>
+<span class="fc" id="L223">                        ResponseEntity.status(429)</span>
+<span class="fc" id="L224">                            .header(&quot;Retry-After&quot;, outcome.retryAfterSeconds.toString())</span>
+<span class="fc" id="L225">                            .body(ResendTooSoonResponse(retryAfterSeconds = outcome.retryAfterSeconds))</span>
+
+<span class="nc bnc" id="L227" title="All 2 branches missed.">                    is ResendOutcome.LimitExceeded -&gt;</span>
+<span class="nc" id="L228">                        ResponseEntity.status(429).body(</span>
+<span class="nc" id="L229">                            mapOf(&quot;error&quot; to &quot;Resend limit exceeded&quot;),</span>
+                        )
+
+<span class="nc" id="L232">                    is ResendOutcome.ChallengeExpired -&gt;</span>
+<span class="nc" id="L233">                        ResponseEntity.status(400).body(</span>
+<span class="pc" id="L234">                            mapOf(&quot;error&quot; to &quot;Verification challenge expired&quot;, &quot;details&quot; to outcome.reason),</span>
+                        )
+<span class="fc" id="L236">                }</span>
+            },
+<span class="nc" id="L238">            onFailure = { error -&gt; authFailure(&quot;Two-factor resend failed&quot;, error) },</span>
+<span class="fc" id="L239">        )</span>
 
     @PostMapping(&quot;/password/change&quot;)
     fun changePassword(@RequestBody request: PasswordChangeRequest): ResponseEntity&lt;Any&gt; =
-<span class="pc bpc" id="L147" title="1 of 2 branches missed.">        authenticationService.changePassword(request.passwordChangeToken, request.newPassword).fold(</span>
-<span class="fc" id="L148">            onSuccess = { ResponseEntity.ok(MessageResponse(&quot;Password changed&quot;)) },</span>
+<span class="pc bpc" id="L243" title="1 of 2 branches missed.">        authenticationService.changePassword(request.passwordChangeToken, request.newPassword).fold(</span>
+<span class="fc" id="L244">            onSuccess = { ResponseEntity.ok(MessageResponse(&quot;Password changed&quot;)) },</span>
             onFailure = { error -&gt;
-<span class="nc" id="L150">                when (error) {</span>
-<span class="nc bnc" id="L151" title="All 2 branches missed.">                    is Error.Unauthorized -&gt;</span>
-<span class="nc" id="L152">                        ResponseEntity.status(401).body(mapOf(&quot;error&quot; to &quot;Invalid password change token&quot;))</span>
-<span class="nc bnc" id="L153" title="All 2 branches missed.">                    is Error.ValidationFailed -&gt; ResponseEntity.status(400).body(</span>
-<span class="nc" id="L154">                        mapOf(&quot;error&quot; to &quot;Invalid input&quot;, &quot;details&quot; to error.details),</span>
+<span class="nc" id="L246">                when (error) {</span>
+<span class="nc bnc" id="L247" title="All 2 branches missed.">                    is Error.Unauthorized -&gt;</span>
+<span class="nc" id="L248">                        ResponseEntity.status(401).body(mapOf(&quot;error&quot; to &quot;Invalid password change token&quot;))</span>
+
+<span class="nc bnc" id="L250" title="All 2 branches missed.">                    is Error.ValidationFailed -&gt; ResponseEntity.status(400).body(</span>
+<span class="nc" id="L251">                        mapOf(&quot;error&quot; to &quot;Invalid input&quot;, &quot;details&quot; to error.details),</span>
                     )
-<span class="nc bnc" id="L156" title="All 2 branches missed.">                    is Error.NotFound -&gt; ResponseEntity.status(404).body(mapOf(&quot;error&quot; to &quot;User not found&quot;))</span>
-<span class="nc" id="L157">                    else -&gt; internalError(&quot;Password change failed&quot;, error)</span>
-<span class="nc" id="L158">                }</span>
+
+<span class="nc bnc" id="L254" title="All 2 branches missed.">                    is Error.NotFound -&gt; ResponseEntity.status(404).body(mapOf(&quot;error&quot; to &quot;User not found&quot;))</span>
+<span class="nc" id="L255">                    else -&gt; internalError(&quot;Password change failed&quot;, error)</span>
+<span class="nc" id="L256">                }</span>
             },
-<span class="fc" id="L160">        )</span>
+<span class="fc" id="L258">        )</span>
 
     /**
      * Запрос восстановления всегда отвечает 202, чтобы не раскрывать,
      * существует ли аккаунт с таким именем (защита от перебора пользователей).
+     * Ошибку доставки письма логируем, но клиенту не раскрываем.
      */
     @PostMapping(&quot;/recovery/request&quot;)
     fun requestRecovery(@RequestBody request: PasswordRecoveryRequest): ResponseEntity&lt;Any&gt; =
-<span class="pc bpc" id="L168" title="1 of 2 branches missed.">        authenticationService.requestRecovery(request.username).fold(</span>
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">        authenticationService.requestRecovery(request.username).fold(</span>
             onSuccess = {
-<span class="fc" id="L170">                ResponseEntity.accepted().body(</span>
-<span class="fc" id="L171">                    MessageResponse(&quot;If the account exists, a recovery code has been sent&quot;),</span>
-<span class="fc" id="L172">                )</span>
+<span class="fc" id="L269">                ResponseEntity.accepted().body(</span>
+<span class="fc" id="L270">                    MessageResponse(&quot;If the account exists, a recovery code has been sent&quot;),</span>
+<span class="fc" id="L271">                )</span>
             },
-<span class="nc" id="L174">            onFailure = { error -&gt; internalError(&quot;Recovery request failed&quot;, error) },</span>
-<span class="fc" id="L175">        )</span>
+            onFailure = { error -&gt;
+<span class="nc bnc" id="L274" title="All 2 branches missed.">                if (error is Error.EmailDeliveryFailed) {</span>
+<span class="nc" id="L275">                    logger.error(&quot;Recovery email delivery failed for username='{}'&quot;, request.username)</span>
+<span class="nc" id="L276">                    ResponseEntity.accepted().body(</span>
+<span class="nc" id="L277">                        MessageResponse(&quot;If the account exists, a recovery code has been sent&quot;),</span>
+                    )
+                } else {
+<span class="nc" id="L280">                    internalError(&quot;Recovery request failed&quot;, error)</span>
+<span class="nc" id="L281">                }</span>
+            },
+<span class="fc" id="L283">        )</span>
 
     @PostMapping(&quot;/recovery/confirm&quot;)
     fun confirmRecovery(@RequestBody request: PasswordRecoveryConfirmRequest): ResponseEntity&lt;Any&gt; =
-<span class="pc bpc" id="L179" title="1 of 2 branches missed.">        authenticationService.confirmRecovery(request.username, request.code, request.newPassword).fold(</span>
-<span class="fc" id="L180">            onSuccess = { ResponseEntity.ok(MessageResponse(&quot;Password recovered&quot;)) },</span>
+<span class="pc bpc" id="L287" title="1 of 2 branches missed.">        authenticationService.confirmRecovery(request.username, request.code, request.newPassword).fold(</span>
+<span class="fc" id="L288">            onSuccess = { ResponseEntity.ok(MessageResponse(&quot;Password recovered&quot;)) },</span>
             onFailure = { error -&gt;
-<span class="nc" id="L182">                when (error) {</span>
-<span class="nc bnc" id="L183" title="All 2 branches missed.">                    is Error.Unauthorized -&gt;</span>
-<span class="nc" id="L184">                        ResponseEntity.status(401).body(mapOf(&quot;error&quot; to &quot;Invalid recovery code&quot;))</span>
-<span class="nc bnc" id="L185" title="All 2 branches missed.">                    is Error.ValidationFailed -&gt; ResponseEntity.status(400).body(</span>
-<span class="nc" id="L186">                        mapOf(&quot;error&quot; to &quot;Invalid input&quot;, &quot;details&quot; to error.details),</span>
+<span class="nc" id="L290">                when (error) {</span>
+<span class="nc bnc" id="L291" title="All 2 branches missed.">                    is Error.Unauthorized -&gt;</span>
+<span class="nc" id="L292">                        ResponseEntity.status(401).body(mapOf(&quot;error&quot; to &quot;Invalid recovery code&quot;))</span>
+
+<span class="nc bnc" id="L294" title="All 2 branches missed.">                    is Error.ValidationFailed -&gt; ResponseEntity.status(400).body(</span>
+<span class="nc" id="L295">                        mapOf(&quot;error&quot; to &quot;Invalid input&quot;, &quot;details&quot; to error.details),</span>
                     )
-<span class="nc" id="L188">                    else -&gt; internalError(&quot;Recovery failed&quot;, error)</span>
-<span class="nc" id="L189">                }</span>
+
+<span class="nc" id="L298">                    else -&gt; internalError(&quot;Recovery failed&quot;, error)</span>
+<span class="nc" id="L299">                }</span>
             },
-<span class="fc" id="L191">        )</span>
+<span class="fc" id="L301">        )</span>
+
+    private fun authFailure(message: String, error: Throwable): ResponseEntity&lt;Any&gt; =
+<span class="nc" id="L304">        when (error) {</span>
+<span class="nc bnc" id="L305" title="All 2 branches missed.">            is Error.EmailDeliveryFailed -&gt; {</span>
+<span class="nc" id="L306">                logger.error(&quot;{}: email delivery failed&quot;, message)</span>
+<span class="nc" id="L307">                ResponseEntity.status(502).body(mapOf(&quot;error&quot; to &quot;Email delivery failed&quot;))</span>
+            }
+
+<span class="nc bnc" id="L310" title="All 2 branches missed.">            is Error.ValidationFailed -&gt; ResponseEntity.badRequest().body(</span>
+<span class="nc" id="L311">                mapOf(&quot;error&quot; to &quot;Invalid input&quot;, &quot;details&quot; to error.details),</span>
+            )
+
+<span class="nc" id="L314">            else -&gt; internalError(message, error)</span>
+<span class="nc" id="L315">        }</span>
 
     private fun internalError(message: String, error: Throwable): ResponseEntity&lt;Any&gt; {
-<span class="nc" id="L194">        logger.error(&quot;{}: {}&quot;, message, error.toString())</span>
-<span class="nc" id="L195">        return ResponseEntity.status(500).body(mapOf(&quot;error&quot; to message))</span>
+<span class="nc" id="L318">        logger.error(&quot;{}: {}&quot;, message, error.toString())</span>
+<span class="nc" id="L319">        return ResponseEntity.status(500).body(mapOf(&quot;error&quot; to message))</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

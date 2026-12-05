@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OneTimeCodeService.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">application</a> &gt; <a href="index.source.html" class="el_package">com.vidayapi.service</a> &gt; <span class="el_source">OneTimeCodeService.kt</span></div><h1>OneTimeCodeService.kt</h1><pre class="source lang-java linenums">package com.vidayapi.service
+
+import dev.samstevens.totp.code.DefaultCodeGenerator
+import dev.samstevens.totp.code.HashingAlgorithm
+import dev.samstevens.totp.secret.DefaultSecretGenerator
+import dev.samstevens.totp.time.SystemTimeProvider
+import org.springframework.stereotype.Component
+
+/**
+ * ЛР5: генерация одноразовых кодов подтверждения через реальную OTP-библиотеку
+ * (`dev.samstevens.totp`, RFC 6238 / RFC 4226) вместо самописного генератора.
+ *
+ * Для каждого кода создаётся новый криптостойкий Base32-секрет. Секрет живёт
+ * только в памяти вызова и **не сохраняется** — в БД ([AuthChallenge.codeHash])
+ * попадает лишь BCrypt-хеш сгенерированного кода. Ни один код не зашит в
+ * исходниках, конфигурации или тестах: BDD читает код из доставленного письма.
+ *
+ * Длина кода фиксирована (6 цифр), что совпадает с форматом письма и с
+ * lottery-логикой клиента/тестов.
+ */
+<span class="nc" id="L21">@Component</span>
+class OneTimeCodeService {
+<span class="nc" id="L23">    private val secretGenerator = DefaultSecretGenerator()</span>
+<span class="nc" id="L24">    private val codeGenerator = DefaultCodeGenerator(HashingAlgorithm.SHA256, CODE_DIGITS)</span>
+<span class="nc" id="L25">    private val timeProvider = SystemTimeProvider()</span>
+
+    /** Возвращает свежий 6-значный код, сформированный библиотекой RFC 6238. */
+    fun newCode(): String {
+<span class="nc" id="L29">        val secret = secretGenerator.generate()</span>
+<span class="nc" id="L30">        return codeGenerator.generate(secret, timeProvider.time)</span>
+    }
+
+    private companion object {
+        const val CODE_DIGITS = 6
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

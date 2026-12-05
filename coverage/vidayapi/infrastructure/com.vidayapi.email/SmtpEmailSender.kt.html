@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SmtpEmailSender.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">infrastructure</a> &gt; <a href="index.source.html" class="el_package">com.vidayapi.email</a> &gt; <span class="el_source">SmtpEmailSender.kt</span></div><h1>SmtpEmailSender.kt</h1><pre class="source lang-java linenums">package com.vidayapi.email
+
+import com.vidayapi.model.AuthChallengePurpose
+import com.vidayapi.model.Error
+import com.vidayapi.model.Result
+import com.vidayapi.model.left
+import com.vidayapi.model.right
+import com.vidayapi.port.EmailSenderPort
+import com.vidayapi.port.VerificationEmail
+import jakarta.mail.internet.MimeMessage
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.mail.MailException
+import org.springframework.mail.javamail.JavaMailSender
+import org.springframework.mail.javamail.MimeMessageHelper
+import org.springframework.stereotype.Component
+
+/**
+ * Реальная отправка кодов 2FA по SMTP.
+ *
+ * Включается переменной окружения:
+ *   VIDAY_AUTH_EMAIL_PROVIDER=smtp
+ *
+ * SMTP-параметры берутся из стандартных spring.mail.*:
+ *   SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD,
+ *   SMTP_AUTH, SMTP_STARTTLS, SMTP_SSL
+ *
+ * Код в логи не пишется — только метаданные письма. Это важно: логи часто
+ * уходят в CI/агрегаторы и не должны содержать второй фактор.
+ */
+<span class="nc" id="L32">@Component</span>
+@ConditionalOnProperty(name = [&quot;viday.auth.email.provider&quot;], havingValue = &quot;smtp&quot;)
+<span class="nc" id="L34">class SmtpEmailSender(</span>
+<span class="nc" id="L35">    private val mailSender: JavaMailSender,</span>
+<span class="nc" id="L36">    @Value(&quot;\${spring.mail.host:}&quot;) private val smtpHost: String,</span>
+<span class="nc" id="L37">    @Value(&quot;\${viday.auth.email.from:}&quot;) private val from: String,</span>
+<span class="nc" id="L38">    @Value(&quot;\${viday.auth.email.from-name:VIDAY}&quot;) private val fromName: String,</span>
+) : EmailSenderPort {
+
+<span class="nc" id="L41">    private val logger = LoggerFactory.getLogger(SmtpEmailSender::class.java)</span>
+
+<span class="nc" id="L43">    init {</span>
+<span class="nc bnc" id="L44" title="All 4 branches missed.">        require(smtpHost.isNotBlank()) {</span>
+<span class="nc" id="L45">            &quot;SMTP_HOST must be set when VIDAY_AUTH_EMAIL_PROVIDER=smtp&quot;</span>
+        }
+<span class="nc bnc" id="L47" title="All 4 branches missed.">        require(from.isNotBlank()) {</span>
+<span class="nc" id="L48">            &quot;VIDAY_AUTH_EMAIL_FROM must be set when VIDAY_AUTH_EMAIL_PROVIDER=smtp&quot;</span>
+        }
+<span class="nc" id="L50">    }</span>
+
+    override fun sendVerificationCode(message: VerificationEmail): Result&lt;Unit&gt; {
+<span class="nc bnc" id="L53" title="All 2 branches missed.">        val subject = when (message.purpose) {</span>
+<span class="nc" id="L54">            AuthChallengePurpose.LOGIN_2FA -&gt; &quot;Viday: код подтверждения входа&quot;</span>
+<span class="nc" id="L55">            AuthChallengePurpose.PASSWORD_RECOVERY -&gt; &quot;Viday: восстановление доступа&quot;</span>
+        }
+<span class="nc bnc" id="L57" title="All 2 branches missed.">        val action = when (message.purpose) {</span>
+<span class="nc" id="L58">            AuthChallengePurpose.LOGIN_2FA -&gt; &quot;входа в аккаунт&quot;</span>
+<span class="nc" id="L59">            AuthChallengePurpose.PASSWORD_RECOVERY -&gt; &quot;восстановления доступа&quot;</span>
+        }
+<span class="nc" id="L61">        val body = &quot;&quot;&quot;</span>
+<span class="nc" id="L62">            Здравствуйте, ${message.username}!</span>
+
+<span class="nc" id="L64">            Код для $action: ${message.code}</span>
+
+            Код действует ограниченное время. Если вы не запрашивали код,
+            просто проигнорируйте письмо. Никому не сообщайте этот код.
+<span class="nc" id="L68">        &quot;&quot;&quot;.trimIndent()</span>
+
+<span class="nc" id="L70">        return try {</span>
+<span class="nc" id="L71">            val mime: MimeMessage = mailSender.createMimeMessage()</span>
+<span class="nc" id="L72">            val helper = MimeMessageHelper(mime, false, &quot;UTF-8&quot;)</span>
+<span class="nc" id="L73">            helper.setFrom(from, fromName)</span>
+<span class="nc" id="L74">            helper.setTo(message.recipient)</span>
+<span class="nc" id="L75">            helper.setSubject(subject)</span>
+<span class="nc" id="L76">            helper.setText(body, false)</span>
+<span class="nc" id="L77">            mailSender.send(mime)</span>
+
+<span class="nc" id="L79">            logger.info(</span>
+<span class="nc" id="L80">                &quot;Auth email sent via SMTP: recipient={}, purpose={}, challenge={}&quot;,</span>
+<span class="nc" id="L81">                message.recipient,</span>
+<span class="nc" id="L82">                message.purpose,</span>
+<span class="nc" id="L83">                message.challengeId,</span>
+            )
+<span class="nc" id="L85">            Unit.right()</span>
+<span class="nc" id="L86">        } catch (e: MailException) {</span>
+<span class="nc" id="L87">            logger.error(</span>
+<span class="nc" id="L88">                &quot;SMTP delivery failed: recipient={}, purpose={}, challenge={}&quot;,</span>
+<span class="nc" id="L89">                message.recipient,</span>
+<span class="nc" id="L90">                message.purpose,</span>
+<span class="nc" id="L91">                message.challengeId,</span>
+<span class="nc" id="L92">                e,</span>
+            )
+<span class="nc" id="L94">            Error.EmailDeliveryFailed.left()</span>
+<span class="nc" id="L95">        } catch (e: Exception) {</span>
+<span class="nc" id="L96">            logger.error(</span>
+<span class="nc" id="L97">                &quot;Unexpected email delivery error: recipient={}, purpose={}, challenge={}&quot;,</span>
+<span class="nc" id="L98">                message.recipient,</span>
+<span class="nc" id="L99">                message.purpose,</span>
+<span class="nc" id="L100">                message.challengeId,</span>
+<span class="nc" id="L101">                e,</span>
+            )
+<span class="nc" id="L103">            Error.EmailDeliveryFailed.left()</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

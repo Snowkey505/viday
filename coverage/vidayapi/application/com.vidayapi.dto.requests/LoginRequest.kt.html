@@ -2,6 +2,9 @@
 
 <span class="nc" id="L3">data class LoginRequest(</span>
 <span class="nc" id="L4">    val username: String,</span>
-<span class="nc" id="L5">    val password: String</span>
-)
+<span class="nc" id="L5">    val password: String,</span>
+    /** Заполняется, если backend ответил captchaRequired. */
+<span class="nc" id="L7">    val captchaId: String? = null,</span>
+<span class="nc" id="L8">    val captchaAnswer: String? = null,</span>
+<span class="nc" id="L9">)</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>
