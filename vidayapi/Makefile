@@ -1,4 +1,4 @@
-.PHONY: build run run-console clean test test-offline test-fixtures-demo test-integration test-e2e test-bdd coverage allure allure-serve sonar-up sonar-down sonar benchmark-db benchmark-db-copy benchmark benchmark-local benchmark-import benchmark-dashboard grafana-up grafana-down grafana-logs stand-up stand-down stand-reset stand-logs stand-ps app-up app-down reset-test-db e2e-curl traffic-demo e2e-traffic wireshark ci-runner loadtest loadtest-all loadtest-fail loadtest-matrix loadtest-import loadtest-dashboard free-api-port run-lr5
+.PHONY: build run run-console clean test test-offline test-fixtures-demo test-integration test-e2e test-bdd coverage allure allure-serve sonar-up sonar-down sonar benchmark-db benchmark-db-copy benchmark benchmark-local benchmark-import benchmark-dashboard grafana-up grafana-down grafana-logs stand-up stand-down stand-reset stand-logs stand-ps app-up app-down reset-test-db e2e-curl traffic-demo e2e-traffic wireshark ci-runner loadtest loadtest-all loadtest-fail loadtest-matrix loadtest-import loadtest-dashboard lr6 lr6-scenario lr6-matrix free-api-port run-lr5
 
 build:
 	cd docker && make build && cd .. && ./gradlew build
@@ -240,6 +240,42 @@ loadtest-import:
 loadtest-dashboard:
 	python3 scripts/generate-loadtest-dashboard.py
 	./scripts/setup-grafana-dashboard.sh
+
+# ---- ЛР6: трассировка OpenTelemetry и сравнение ресурсов ----
+#   make lr6                -> 4 режима тестов в контейнере (как в CI):
+#                              NDJSON-спаны + CPU/RAM операций трассировки
+#   make lr6-scenario SCENARIO=soak TRACING=1 LOG_MODE=extended
+#   make lr6-matrix         -> все сценарии ЛР4 × 4 конфигурации
+lr6:
+	@mkdir -p presentation/build/lr6
+	@for mode in default extended; do \
+	  for tracing in false true; do \
+	    echo "==> LR6 mode=$$mode tracing=$$tracing"; \
+	    VIDAY_TRACING_ENABLED=$$tracing \
+	    VIDAY_LR6_OUT_DIR="$(CURDIR)/presentation/build/lr6" \
+	    VIDAY_TRACING_FILE="$(CURDIR)/presentation/build/lr6/traces-$${mode}-$${tracing}.ndjson" \
+	    SPRING_PROFILES_ACTIVE=lr6-$$mode \
+	    python3 scripts/lr6-measure-command.py \
+	      --out "presentation/build/lr6/resources-$${mode}-$${tracing}.json" \
+	      --label "$${mode}-$${tracing}" -- \
+	      ./gradlew :presentation:test --tests 'com.vidayapi.lr6.TracingOverheadTest' \
+	        --rerun-tasks --no-daemon --console=plain || exit 1; \
+	    cp presentation/build/lr6/tracing-overhead.json \
+	      "presentation/build/lr6/tracing-overhead-$${mode}-$${tracing}.json"; \
+	  done; \
+	done
+	python3 scripts/lr6-report.py --results-dir presentation/build/lr6 \
+	  --out presentation/build/lr6/report.json --markdown presentation/build/lr6/report.md
+
+lr6-scenario:
+	SCENARIO="$(if $(SCENARIO),$(SCENARIO),smoke)" \
+	TRACING="$(if $(TRACING),$(TRACING),1)" \
+	LOG_MODE="$(if $(LOG_MODE),$(LOG_MODE),default)" \
+	./scripts/run-lr6-scenario.sh
+
+lr6-matrix:
+	SCENARIOS="$(if $(SCENARIOS),$(SCENARIOS),smoke,ramp,stress,soak,soak-10pct,soak-20pct)" \
+	./scripts/run-lr6-matrix.sh
 
 # ---- ЛР3: Grafana (отчёт и все графики перенесены в Grafana) ----
 grafana-up:

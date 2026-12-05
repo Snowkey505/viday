@@ -218,6 +218,24 @@ def app_sample(cid, run_id, metrics, now):
     )
     gc_total = metric_sum(metrics, "jvm_gc_pause_seconds_sum")
     rejected_total = metric_sum(metrics, "tomcat_sessions_rejected_sessions_total")
+    # ЛР6: ресурсы непосредственно операций трассировки (счётчики exporter'а).
+    # Micrometer может добавлять суффикс _total к counter'ам — суммируем оба имени.
+    tracing_spans = sum(
+        metric_sum(metrics, name)
+        for name in ("viday_tracing_spans_total", "viday_tracing_spans_total_total")
+    )
+    tracing_cpu = sum(
+        metric_sum(metrics, name)
+        for name in ("viday_tracing_export_cpu_seconds_total", "viday_tracing_export_cpu_seconds_total_total")
+    )
+    tracing_allocated = sum(
+        metric_sum(metrics, name)
+        for name in ("viday_tracing_export_allocated_bytes_total", "viday_tracing_export_allocated_bytes_total_total")
+    )
+    tracing_bytes = sum(
+        metric_sum(metrics, name)
+        for name in ("viday_tracing_export_bytes_total", "viday_tracing_export_bytes_total_total")
+    )
     current = {
         "time": now,
         "http_total": http_total,
@@ -244,6 +262,10 @@ def app_sample(cid, run_id, metrics, now):
         "http_5xx_rps": rate(current, previous, "http_5xx", now),
         "tomcat_active": metric_sum(metrics, "tomcat_sessions_active_current_sessions"),
         "tomcat_rejected_rate": rate(current, previous, "rejected_total", now),
+        "tracing_spans_total": tracing_spans,
+        "tracing_export_cpu_seconds": tracing_cpu,
+        "tracing_export_allocated_bytes": tracing_allocated,
+        "tracing_export_bytes": tracing_bytes,
     }
 
 

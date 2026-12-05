@@ -103,13 +103,18 @@ services:
       MINIO_ENDPOINT: http://minio-lt:9000
       MINIO_PUBLIC_ENDPOINT: http://minio-lt:9000
       VIDAY_CONSOLE_ENABLED: "false"
-      # Логи не должны искажать дисковую нагрузку и CPU на стенде.
-      LOGGING_LEVEL_ROOT: WARN
-      LOGGING_LEVEL_COM_VIDAYAPI: WARN
-      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: WARN
-      LOGGING_LEVEL_ORG_APACHE: WARN
-      LOGGING_LEVEL_ORG_HIBERNATE: WARN
-      LOGGING_FILE_NAME: /dev/null
+      # ЛР6: режим логирования и трассировки — единственные отличия между
+      # вариантами одного и того же образа/сида/нагрузки.
+      # Логи по умолчанию не должны искажать дисковую нагрузку и CPU на стенде;
+      # в расширенном режиме LR6-скрипт задаёт LT_LOG_FILE=/traces/...
+      # Раньше уровни задавались LOGGING_LEVEL_*=WARN прямо здесь, из-за чего
+      # профиль ЛР6 не мог их переопределить. Теперь "тихий" режим ЛР4 вынесен
+      # в профиль lr4-quiet, а ЛР6 использует lr6-default / lr6-extended.
+      SPRING_PROFILES_ACTIVE: "${SPRING_PROFILES_ACTIVE:-lr4-quiet}"
+      VIDAY_TRACING_ENABLED: "${VIDAY_TRACING_ENABLED:-false}"
+      VIDAY_TRACING_SAMPLING: "${VIDAY_TRACING_SAMPLING:-1.0}"
+      VIDAY_TRACING_FILE: "/traces/traces-${LT_RUN_ID:-run}.ndjson"
+      LOGGING_FILE_NAME: "${LT_LOG_FILE:-/dev/null}"
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
       MANAGEMENT_METRICS_TAGS_RUN_ID: "${LT_RUN_ID}"
       MANAGEMENT_METRICS_TAGS_WORKLOAD: "${LT_WORKLOAD:-auth}"
@@ -133,6 +138,10 @@ services:
       com.viday.loadtest.workload: "${LT_WORKLOAD:-auth}"
       com.viday.loadtest.api_cpus: "${LT_APP_CPUS:-2}"
       com.viday.loadtest.api_ram_mb: "${LT_APP_RAM_MB:-1536}"
+    volumes:
+      # ЛР6: NDJSON со спанами и лог расширенного режима остаются на хосте
+      # после остановки стенда — это и есть данные трассировки для отчёта/CI.
+      - ../loadtest/runtime:/traces
     networks:
       loadtest:
       monitoring:

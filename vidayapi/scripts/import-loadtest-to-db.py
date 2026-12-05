@@ -159,6 +159,9 @@ def main():
         "requests_in_flight", "executor_active", "executor_pool", "heap_bytes",
         "gc_pause_rate", "hikari_active", "hikari_idle", "http_rps", "http_5xx_rps",
         "tomcat_active", "tomcat_rejected_rate",
+        # ЛР6: ресурсы операций трассировки (0 в прогонах без трассировки).
+        "tracing_spans_total", "tracing_export_cpu_seconds",
+        "tracing_export_allocated_bytes", "tracing_export_bytes",
     ]
     for row in report.get("app_samples") or []:
         values = [q(args.run_id), q(row.get("ts"))]

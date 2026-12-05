@@ -13,6 +13,14 @@ ERROR_RATE="${ERROR_RATE:-0}"
 WARMUP="${WARMUP:-45s}"
 KEEP_STACK="${KEEP_STACK:-0}"
 LT_MONITORING="${LT_MONITORING:-1}"
+# ЛР6: разрешаем переиспользовать уже собранные образы (одинаковый код во всех
+# вариантах сравнения) и передаём в контейнер профиль логирования/трассировку.
+SKIP_APP_BUILD="${SKIP_APP_BUILD:-0}"
+SKIP_GENERATOR_BUILD="${SKIP_GENERATOR_BUILD:-0}"
+VIDAY_LOG_MODE="${VIDAY_LOG_MODE:-lr4-quiet}"
+VIDAY_TRACING_ENABLED="${VIDAY_TRACING_ENABLED:-false}"
+VIDAY_TRACING_SAMPLING="${VIDAY_TRACING_SAMPLING:-1.0}"
+LT_LOG_FILE="${LT_LOG_FILE:-}"
 
 APP_CPUS="${APP_CPUS:-${CPU:-2}}"
 APP_RAM_MB="${APP_RAM_MB:-${RAM:-1536}}"
@@ -119,6 +127,10 @@ compose_target() {
   LT_DB_CPUSET="$DB_CPUSET" \
   LT_REDIS_CPUSET="$CACHE_CPUSET" \
   LT_MINIO_CPUSET="$MINIO_CPUSET" \
+  SPRING_PROFILES_ACTIVE="$VIDAY_LOG_MODE" \
+  VIDAY_TRACING_ENABLED="$VIDAY_TRACING_ENABLED" \
+  VIDAY_TRACING_SAMPLING="$VIDAY_TRACING_SAMPLING" \
+  LT_LOG_FILE="$LT_LOG_FILE" \
   docker compose -p "$PROJECT" -f "$COMPOSE_FILE" "$@"
 }
 
@@ -156,7 +168,7 @@ if [ "$MEM_AVAILABLE_MB" -lt "$((APP_RAM_MB + 900))" ]; then
 fi
 
 mkdir -p "$OUT_DIR" loadtest/runtime docs/lr4-results
-chmod 0777 "$OUT_DIR"
+chmod 0777 "$OUT_DIR" loadtest/runtime
 
 if ! docker network inspect "$NETWORK" >/dev/null 2>&1; then
   docker network create "$NETWORK" >/dev/null
@@ -179,11 +191,22 @@ else
   warn "LT_MONITORING=0: ресурсы и история Grafana не собираются"
 fi
 
-log "сборка образа приложения $APP_IMAGE"
-docker build --network=host --build-arg RUN_ID="$RUN_ID" \
-  -f docker/loadtest/app.Dockerfile -t "$APP_IMAGE" . | sed 's/^/    app| /'
+if [ "$SKIP_APP_BUILD" = "1" ] && docker image inspect "$APP_IMAGE" >/dev/null 2>&1; then
+  log "образ приложения $APP_IMAGE уже собран, сборка пропущена (SKIP_APP_BUILD=1)"
+else
+  log "сборка образа приложения $APP_IMAGE"
+  docker build --network=host --build-arg RUN_ID="$RUN_ID" \
+    -f docker/loadtest/app.Dockerfile -t "$APP_IMAGE" . | sed 's/^/    app| /'
+fi
 
 if [ "$GENERATOR" = "coroutines" ]; then
+  EXISTING_GENERATOR_IMAGE="$GENERATOR_IMAGE"
+else
+  EXISTING_GENERATOR_IMAGE="$K6_IMAGE"
+fi
+if [ "$SKIP_GENERATOR_BUILD" = "1" ] && docker image inspect "$EXISTING_GENERATOR_IMAGE" >/dev/null 2>&1; then
+  log "образ генератора уже собран, сборка пропущена (SKIP_GENERATOR_BUILD=1)"
+elif [ "$GENERATOR" = "coroutines" ]; then
   log "сборка Kotlin-генератора $GENERATOR_IMAGE"
   docker build --network=host --build-arg RUN_ID="$RUN_ID" \
     -f docker/loadtest/generator.Dockerfile -t "$GENERATOR_IMAGE" . | sed 's/^/    gen| /'
@@ -360,6 +383,8 @@ APP_CPUS="$APP_CPUS" APP_RAM_MB="$APP_RAM_MB" APP_HEAP_MB="$APP_HEAP_MB" APP_XMS
 APP_CPUSET="$APP_CPUSET" DB_CPUSET="$DB_CPUSET" CACHE_CPUSET="$CACHE_CPUSET" \
 MINIO_CPUSET="$MINIO_CPUSET" K6_CPUSET="$K6_CPUSET" GRAFANA_CPUSET="$GRAFANA_CPUSET" \
 PROMETHEUS_CPUSET="$PROMETHEUS_CPUSET" EXPORTER_CPUSET="$EXPORTER_CPUSET" \
+VIDAY_LOG_MODE="$VIDAY_LOG_MODE" VIDAY_TRACING_ENABLED="$VIDAY_TRACING_ENABLED" \
+VIDAY_TRACING_SAMPLING="$VIDAY_TRACING_SAMPLING" LT_LOG_FILE="$LT_LOG_FILE" \
 MEM_AVAILABLE_MB="$MEM_AVAILABLE_MB" CPU_MODEL="$CPU_MODEL" KERNEL="$KERNEL" \
 DOCKER_VERSION="$DOCKER_VERSION" GIT_COMMIT="$GIT_COMMIT" GIT_DIRTY="$GIT_DIRTY" \
 python3 - "$OUT_DIR/metadata.json" <<'PY'
@@ -401,6 +426,12 @@ config = {
     "operations_per_session": 3 if env["WORKLOAD"] == "public" else 10,
     "password_seed_users": 0 if env["WORKLOAD"] == "public" else 200,
     "seed": "20 creators + 200 users + 1000 videos + 100 playlists",
+    "lr6": {
+        "tracing_enabled": env["VIDAY_TRACING_ENABLED"].lower() == "true",
+        "tracing_sampling": float(env["VIDAY_TRACING_SAMPLING"]),
+        "logging_profile": env["VIDAY_LOG_MODE"],
+        "log_file": env["LT_LOG_FILE"] or None,
+    },
 }
 environment = {
     "cpu_model": env["CPU_MODEL"], "kernel": env["KERNEL"], "docker_version": env["DOCKER_VERSION"],
@@ -430,14 +461,33 @@ python3 scripts/analyze-loadtest.py --run-id "$RUN_ID" --scenario "$SCENARIO" \
   --raw "$OUT_DIR/raw.json" --samples loadtest/runtime/container-samples.jsonl \
   --app-samples loadtest/runtime/app-samples.jsonl --metadata "$OUT_DIR/metadata.json" --out "$OUT_DIR"
 
-DEST="docs/lr4-results/$RUN_ID"
-mkdir -p "$DEST"
-cp "$OUT_DIR/report.json" "$OUT_DIR/report.md" "$OUT_DIR/resource-summary.json" "$OUT_DIR/metadata.json" "$DEST/"
-[ -f "$OUT_DIR/summary.json" ] && cp "$OUT_DIR/summary.json" "$DEST/" || true
-[ -f "$OUT_DIR/run-state.json" ] && cp "$OUT_DIR/run-state.json" "$DEST/" || true
+# ЛР6: данные трассировки и (если включён) расширенный лог копируются в результат
+# прогона — они доступны в CI как артефакт даже после удаления стенда.
+if [ -f "loadtest/runtime/traces-${RUN_ID}.ndjson" ]; then
+  cp "loadtest/runtime/traces-${RUN_ID}.ndjson" "$OUT_DIR/traces.ndjson"
+  log "спаны: $OUT_DIR/traces.ndjson ($(wc -l < "$OUT_DIR/traces.ndjson") строк)"
+fi
+if [ -n "$LT_LOG_FILE" ] && [ -f "loadtest/runtime/$(basename "$LT_LOG_FILE")" ]; then
+  cp "loadtest/runtime/$(basename "$LT_LOG_FILE")" "$OUT_DIR/extended.log" || true
+fi
+
+# ЛР6 прогоны копируются в docs/lr6-results самим run-lr6-scenario.sh, поэтому
+# здесь дублирование в docs/lr4-results можно выключить (LT_COPY_TO_LR4_RESULTS=0),
+# чтобы не плодить второй полный набор файлов на каждый прогон.
+if [ "${LT_COPY_TO_LR4_RESULTS:-1}" = "1" ]; then
+  DEST="docs/lr4-results/$RUN_ID"
+  mkdir -p "$DEST"
+  cp "$OUT_DIR/report.json" "$OUT_DIR/report.md" "$OUT_DIR/resource-summary.json" "$OUT_DIR/metadata.json" "$DEST/"
+  # Полный NDJSON (~10–30 МБ на прогон) остаётся только в loadtest/results (gitignored);
+  # в docs/lr4-results копируются компактные отчёты. ЛР6 делает sample отдельно.
+  [ -f "$OUT_DIR/summary.json" ] && cp "$OUT_DIR/summary.json" "$DEST/" || true
+  [ -f "$OUT_DIR/run-state.json" ] && cp "$OUT_DIR/run-state.json" "$DEST/" || true
+  ln -sfn "$RUN_ID" docs/lr4-results/latest
+  log "отчёты: $OUT_DIR и $DEST"
+else
+  log "отчёт: $OUT_DIR (копирование в docs/lr4-results отключено)"
+fi
 ln -sfn "$RUN_ID" loadtest/results/latest
-ln -sfn "$RUN_ID" docs/lr4-results/latest
-log "отчёты: $OUT_DIR и $DEST"
 
 if docker inspect viday_bench_postgres >/dev/null 2>&1; then
   log "импорт в PostgreSQL Grafana"

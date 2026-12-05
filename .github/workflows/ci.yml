@@ -508,6 +508,62 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
+  # STAGE 3.6: ЛР6 — трассировка OpenTelemetry в тестах CI.
+  # Запускаем тест трассировки в 4 режимах (tracing on/off × default/extended
+  # logging) и публикуем NDJSON со спанами + замеры CPU/RAM артефактами.
+  # Это выполняет требование «данные трейсинга доступны при запуске тестов
+  # из CI/CD» и даёт данные для отчёта по ресурсам.
+  # ---------------------------------------------------------------------------
+  tracing-vidayapi:
+    needs: [build-vidayapi]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vidayapi
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set GHCR image names (lowercase)
+        run: |
+          REPO="${GITHUB_REPOSITORY,,}"
+          echo "TEST_RUNNER_IMAGE=ghcr.io/${REPO}/test-runner:${GITHUB_SHA}" >> "$GITHUB_ENV"
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@v4
+        with:
+          path: vidayapi/.gradle-ci
+          key: vidayapi-cache-${{ hashFiles('vidayapi/build.gradle.kts', 'vidayapi/settings.gradle.kts', 'vidayapi/gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Run tracing/logging measurements (LR6)
+        run: |
+          docker pull "$TEST_RUNNER_IMAGE"
+          docker run --rm -u root \
+            -v "$PWD:/workspace" \
+            -v "$PWD/$GRADLE_CACHE:/cache/.gradle" \
+            -e GRADLE_USER_HOME=/cache/.gradle \
+            "$TEST_RUNNER_IMAGE" lr6
+      - name: Publish tracing JUnit report
+        if: success() || failure()
+        continue-on-error: true
+        uses: dorny/test-reporter@v1
+        with:
+          name: LR6 tracing tests (JUnit)
+          path: vidayapi/presentation/build/test-results/test/**/*.xml
+          reporter: java-junit
+      - name: Upload LR6 tracing artifacts (NDJSON + resource report)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vidayapi-lr6-tracing
+          path: |
+            vidayapi/presentation/build/lr6/**
+          if-no-files-found: error
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
   # STAGE 4: отчёты — Allure ВСЕГДА (Требование 8), без повторного прогона
   # тестов. Стенд не нужен: отчёт генерируется из allure-results*,
   # пришедших артефактами. Параллельно с sonar-vidayapi.

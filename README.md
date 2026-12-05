@@ -13,14 +13,16 @@ Compose). CI/CD — **GitHub Actions** ([`.github/workflows/ci.yml`](.github/wor
 
 Лабораторная отчётность: [`vidayapi/docs/lr2.md`](vidayapi/docs/lr2.md),
 [`vidayapi/docs/lr5.md`](vidayapi/docs/lr5.md) (BDD-аутентификация, 2FA,
-лимит попыток, восстановление, плановая смена пароля).
+лимит попыток, восстановление, плановая смена пароля),
+[`vidayapi/docs/lr6.md`](vidayapi/docs/lr6.md) (OpenTelemetry-трассировка,
+сравнение CPU/RAM при tracing on/off и default/extended logging).
 
 ---
 
 ## CI/CD (GitHub Actions)
 
 Единый workflow — [`ci.yml`](.github/workflows/ci.yml). Порядок стадий:
-`build → unit → integration → e2e → bdd → device → report` (через `needs`).
+`build → unit → integration → e2e → bdd → tracing (ЛР6) → device → report` (через `needs`).
 
 ```
 build-vidayapi ─► unit-vidayapi ─► integration-vidayapi ─► e2e-vidayapi ─┐

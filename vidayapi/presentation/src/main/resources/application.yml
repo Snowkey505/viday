@@ -3,6 +3,13 @@ viday:
     enabled: false
   cache:
     enabled: true
+  # ЛР6: включается только в прогонах с трассировкой ( thorough comparison with
+  # VIDAY_TRACING_ENABLED=false). Спаны пишутся в NDJSON — данные доступны в CI.
+  tracing:
+    enabled: ${VIDAY_TRACING_ENABLED:false}
+    file: ${VIDAY_TRACING_FILE:logs/traces.ndjson}
+  logging:
+    extended: ${VIDAY_LOGGING_EXTENDED:false}
   # ЛР5: политика аутентификации. Значения можно переопределить переменными
   # окружения без пересборки; тестовый стенд использует дефолты.
   auth:
@@ -45,6 +52,8 @@ minio:
   region: ${MINIO_REGION:us-east-1}
 
 spring:
+  application:
+    name: ${SPRING_APPLICATION_NAME:vidayapi}
   mail:
     host: ${SMTP_HOST:}
     port: ${SMTP_PORT:587}
@@ -100,6 +109,17 @@ management:
     health:
       probes:
         enabled: true
+  # ЛР6: 100% sampling в сравнении "трассировка вкл/выкл"; batch-настройки
+  # определяют накладные расходы экспортёра и собраны в метрики viday_tracing_*.
+  tracing:
+    sampling:
+      probability: ${VIDAY_TRACING_SAMPLING:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        schedule-delay: ${VIDAY_TRACING_SCHEDULE_DELAY:1s}
+        max-batch-size: ${VIDAY_TRACING_BATCH_SIZE:512}
+        max-queue-size: ${VIDAY_TRACING_QUEUE_SIZE:2048}
   metrics:
     tags:
       application: vidayapi

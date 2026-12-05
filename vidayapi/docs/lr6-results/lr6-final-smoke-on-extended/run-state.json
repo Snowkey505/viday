@@ -1,0 +1,1 @@
+{"run_id":"lr6-final-smoke-on-extended","profile":"smoke","workload":"auth","started_at":"2026-12-05T14:58:28.564979841Z","finished_at":"2026-12-05T14:58:59.115381091Z","early_stopped":false,"termination_reason":"planned duration reached","coroutines":100,"dispatcher_threads":2}

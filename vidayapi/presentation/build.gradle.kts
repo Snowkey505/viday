@@ -26,6 +26,10 @@ dependencies {
     // ЛР4: метрики JVM/HTTP/HikariCP для Prometheus во время нагрузочных прогонов.
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("io.micrometer:micrometer-registry-prometheus")
+    // ЛР6: OpenTelemetry SDK + Micrometer Tracing bridge. Auto-конфигурация Boot
+    // подключит наш SpanExporter (NDJSON) к BatchSpanProcessor и добавит
+    // traceId/spanId в MDC и в HTTP-спаны.
+    implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("org.springframework:spring-test")
     implementation("org.postgresql:postgresql:42.7.7")
     implementation("io.github.microutils:kotlin-logging:3.0.5")

@@ -13,6 +13,7 @@
 #   pipeline.sh integration
 #   pipeline.sh e2e
 #   pipeline.sh bdd           # ЛР5: Cucumber E2E-сценарии аутентификации (@lr5)
+#   pipeline.sh lr6           # ЛР6: трассировка/логирование + замер CPU/RAM
 #   pipeline.sh report        # Allure из уже лежащих allure-results* (без тестов)
 #   pipeline.sh assemble      # compile / bootJar без тестов
 #   pipeline.sh sonar         # SonarQube анализ (нужны SONAR_TOKEN / SONAR_HOST_URL)
@@ -218,6 +219,39 @@ step_report() {
   echo "report: OK"
 }
 
+# ЛР6 (Требование 1): тесты запускаются с включённой трассировкой; NDJSON со
+# спанами и замеры CPU/RAM уходят артефактами CI. Четыре комбинации дают
+# сравнение "трассировка вкл/выкл" и "логирование по умолчанию/расширенное".
+step_lr6() {
+  section_start lr6 "ЛР6: трассировка и логирование + замеры ресурсов"
+  local out="$ROOT/presentation/build/lr6"
+  mkdir -p "$out"
+  local mode tracing label
+  for mode in default extended; do
+    for tracing in false true; do
+      label="${mode}-${tracing}"
+      echo "### [lr6] mode=$mode tracing=$tracing ($(date +%T))"
+      # $GRADLE — строка "./gradlew --no-daemon --console=plain": её НЕЛЬЗЯ
+      # заключать в кавычки, иначе env получит одно «имя программы» с пробелами.
+      python3 "$ROOT/scripts/lr6-measure-command.py" \
+        --out "$out/resources-${label}.json" --label "$label" -- \
+        env VIDAY_TRACING_ENABLED="$tracing" \
+            VIDAY_LR6_OUT_DIR="$out" \
+            VIDAY_TRACING_FILE="$out/traces-${label}.ndjson" \
+            SPRING_PROFILES_ACTIVE="lr6-${mode}" \
+            $GRADLE :presentation:test --tests 'com.vidayapi.lr6.TracingOverheadTest' --rerun-tasks \
+        || { section_end lr6; echo "lr6: FAILED ($label)"; return 1; }
+      if [ -f "$out/tracing-overhead.json" ]; then
+        cp "$out/tracing-overhead.json" "$out/tracing-overhead-${label}.json"
+      fi
+    done
+  done
+  python3 "$ROOT/scripts/lr6-report.py" --results-dir "$out" \
+    --out "$out/lr6-ci-report.json" --markdown "$out/lr6-ci-report.md" || true
+  section_end lr6
+  echo "lr6: OK (артефакты: $out)"
+}
+
 step_repeat() {
   echo "### [repeat] повторяемость: integration x2 (Требование 14) ($(date +%T))"
   $GRADLE :infrastructure:testIntegration >/dev/null 2>&1 || { echo "repeat: FAILED (run 1)"; return 1; }
@@ -233,6 +267,7 @@ case "${1:-full}" in
   integration) step_integration ;;
   e2e)         step_e2e ;;
   bdd)         step_bdd ;;
+  lr6)         step_lr6 ;;
   report)      step_report ;;
   sonar)       step_sonar ;;
   sonar-tests) step_sonar_tests ;;
@@ -253,7 +288,7 @@ case "${1:-full}" in
     exit "$ok"
     ;;
   *)
-    echo "usage: pipeline.sh [full|unit|integration|e2e|bdd|report|assemble|sonar|sonar-tests|repeat]"
+    echo "usage: pipeline.sh [full|unit|integration|e2e|bdd|lr6|report|assemble|sonar|sonar-tests|repeat]"
     exit 2
     ;;
 esac

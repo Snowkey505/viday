@@ -1,0 +1,1 @@
+{"run_id":"lr6-final-stress-on-default","profile":"stress","workload":"auth","started_at":"2026-12-05T14:06:49.365886234Z","finished_at":"2026-12-05T14:08:00.068468603Z","early_stopped":false,"termination_reason":"planned duration reached","coroutines":100,"dispatcher_threads":2}

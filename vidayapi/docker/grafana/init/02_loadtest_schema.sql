@@ -190,8 +190,18 @@ CREATE TABLE IF NOT EXISTS lt_app_samples (
     http_rps             DOUBLE PRECISION,
     http_5xx_rps         DOUBLE PRECISION,
     tomcat_active        DOUBLE PRECISION,
-    tomcat_rejected_rate DOUBLE PRECISION
+    tomcat_rejected_rate DOUBLE PRECISION,
+    -- ЛР6: счётчики непосредственно операций трассировки
+    tracing_spans_total             DOUBLE PRECISION,
+    tracing_export_cpu_seconds      DOUBLE PRECISION,
+    tracing_export_allocated_bytes  DOUBLE PRECISION,
+    tracing_export_bytes            DOUBLE PRECISION
 );
+-- Existing Grafana volumes are created before ЛР6: add columns idempotently.
+ALTER TABLE lt_app_samples ADD COLUMN IF NOT EXISTS tracing_spans_total DOUBLE PRECISION;
+ALTER TABLE lt_app_samples ADD COLUMN IF NOT EXISTS tracing_export_cpu_seconds DOUBLE PRECISION;
+ALTER TABLE lt_app_samples ADD COLUMN IF NOT EXISTS tracing_export_allocated_bytes DOUBLE PRECISION;
+ALTER TABLE lt_app_samples ADD COLUMN IF NOT EXISTS tracing_export_bytes DOUBLE PRECISION;
 CREATE INDEX IF NOT EXISTS idx_lt_app_samples_lookup
     ON lt_app_samples(run_id, ts);
 

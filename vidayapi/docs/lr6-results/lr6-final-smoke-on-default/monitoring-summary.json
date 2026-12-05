@@ -1,0 +1,66 @@
+{
+  "run_id": "lr6-final-smoke-on-default",
+  "samples": 10,
+  "containers": {
+    "viday_bench_postgres": {
+      "samples": 10,
+      "cpu_percent": {
+        "min": 0.0,
+        "median": 0.0,
+        "max": 2.79,
+        "mean": 0.757
+      },
+      "memory_mib": {
+        "min": 38.59,
+        "median": 38.59,
+        "max": 38.83,
+        "mean": 38.65
+      }
+    },
+    "viday_grafana": {
+      "samples": 10,
+      "cpu_percent": {
+        "min": 0.01,
+        "median": 0.02,
+        "max": 0.06,
+        "mean": 0.021
+      },
+      "memory_mib": {
+        "min": 47.93,
+        "median": 47.93,
+        "max": 47.94,
+        "mean": 47.93
+      }
+    },
+    "viday_loadtest_exporter": {
+      "samples": 10,
+      "cpu_percent": {
+        "min": 0.01,
+        "median": 0.09,
+        "max": 1.55,
+        "mean": 0.224
+      },
+      "memory_mib": {
+        "min": 20.24,
+        "median": 20.39,
+        "max": 20.68,
+        "mean": 20.38
+      }
+    },
+    "viday_prometheus": {
+      "samples": 10,
+      "cpu_percent": {
+        "min": 0.0,
+        "median": 0.09,
+        "max": 0.28,
+        "mean": 0.094
+      },
+      "memory_mib": {
+        "min": 66.5,
+        "median": 66.75,
+        "max": 67.24,
+        "mean": 66.77
+      }
+    }
+  }
+}

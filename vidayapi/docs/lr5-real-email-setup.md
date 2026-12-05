@@ -97,7 +97,8 @@ SMTP_AUTH=true
 SMTP_STARTTLS=true
 SMTP_SSL=false
 
-# Отправитель письма. Для Gmail/Yandex должен совпадать с SMTP_USERNAME
+# Отправитель письма. ДОЛЖЕН совпадать с SMTP_USERNAME (особенно mail.ru).
+# Опечатка здесь — письма тихо не приходят, хотя API вернёт 202.
 VIDAY_AUTH_EMAIL_FROM=your.address@gmail.com
 VIDAY_AUTH_EMAIL_FROM_NAME=VIDAY
 
@@ -128,6 +129,22 @@ JWT_SECRET='some-long-random-secret-32-bytes-minimum'
 
 > **Внимание:** `JWT_SECRET` задавайте один и тот же для всех рестартов backend,
 > иначе выданные токены перестанут действовать. В CI он хранится в secrets.
+
+> **Важнее всего:** файл надо **`source` в том же самом терминале**, где потом
+> запускается backend. Если запустить `make run-lr5` в другом терминале (или через
+> IDE), env не подхватится, приложение останется в режиме `outbox` и письма
+> будут только ложиться в таблицу БД — на почту не придёт ничего.
+> Проверить перед запуском:
+>
+> ```bash
+> echo "$VIDAY_AUTH_EMAIL_PROVIDER"        # должно быть: smtp
+> echo "$SMTP_USERNAME"                    # полный адрес почтового ящика
+> echo "$VIDAY_AUTH_EMAIL_FROM"            # тот же адрес, без опечаток
+> ```
+
+> Для Mail.ru дополнительно: используйте **пароль приложения**, а не пароль
+> аккаунта; `SMTP_HOST=smtp.mail.ru`, `SMTP_PORT=587`, STARTTLS=true, SSL=false.
+> Отправитель обязан совпадать с тем ящиком, под которым вы логинитесь в SMTP.
 
 ---
 
@@ -185,9 +202,23 @@ java -jar presentation/build/libs/viday-application-1.0.0.jar
 curl -i http://localhost:8080/api/health
 ```
 
+После первого же логина в логе должна появиться строка:
+
+```text
+INFO  c.v.email.SmtpEmailSender - Auth email sent via SMTP: recipient=..., purpose=LOGIN_2FA, challenge=...
+```
+
+Если вместо неё видите `INFO c.v.email.JdbcEmailOutboxSender - Auth email queued: ...`,
+значит env не подхватился — приложение работает в режиме `outbox` и письмо легло
+только в БД. Перезапустите backend в том же терминале, где сделали `source`.
+
 > Если приложение падает на старте с `SMTP_HOST must be set ...` — значит
 > `VIDAY_AUTH_EMAIL_PROVIDER=smtp` задан, а переменные окружения не подхватились
 > (забулькали `source`/`export`).
+
+> Если в логе предупреждение `VIDAY_AUTH_EMAIL_FROM (...) differs from SMTP_USERNAME (...)`,
+> исправьте `VIDAY_AUTH_EMAIL_FROM` в `/tmp/viday-smtp.env` на полный адрес ящика
+> без опечаток и перезапустите backend.
 
 ---
 
