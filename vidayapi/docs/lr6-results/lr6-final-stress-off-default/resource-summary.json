@@ -1,0 +1,1240 @@
+{
+  "run_id": "lr6-final-stress-off-default",
+  "scenario": "stress",
+  "components": {
+    "api": {
+      "samples": 10,
+      "cpu_percent": {
+        "min": 0.0851,
+        "max": 100.0,
+        "median": 100.0,
+        "mean": 80.85776
+      },
+      "ram_bytes": {
+        "min": 424644608.0,
+        "max": 537587712.0,
+        "median": 512892928.0,
+        "mean": 501723955.2
+      },
+      "ram_mib": {
+        "min": 404.97265625,
+        "max": 512.68359375,
+        "median": 489.1328125,
+        "mean": 478.48125
+      },
+      "ram_limit_bytes": 1073741824.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 3660.8145588924,
+        "median": 810.9625594192142,
+        "mean": 1237.3621686213412
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 637285.6587569631,
+        "median": 522428.6781892495,
+        "mean": 426261.2758991752
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 952434.8976179743,
+        "median": 802977.8981853577,
+        "mean": 662620.2206666761
+      },
+      "pids_max": 120
+    },
+    "generator": {
+      "samples": 8,
+      "cpu_percent": {
+        "min": 5.3876,
+        "max": 16.1872,
+        "median": 7.521850000000001,
+        "mean": 9.4240625
+      },
+      "ram_bytes": {
+        "min": 80715776.0,
+        "max": 146411520.0,
+        "median": 136722432.0,
+        "mean": 125577728.0
+      },
+      "ram_mib": {
+        "min": 76.9765625,
+        "max": 139.62890625,
+        "median": 130.388671875,
+        "mean": 119.76025390625
+      },
+      "ram_limit_bytes": 1073741824.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 130597.04197889092,
+        "median": 0.0,
+        "mean": 29908.253117633205
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 693236.3376738281,
+        "median": 518453.3370242247,
+        "mean": 435173.5595140313
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 186037.4481451654,
+        "median": 137826.4026541717,
+        "mean": 114303.56322602548
+      },
+      "pids_max": 21
+    },
+    "minio": {
+      "samples": 9,
+      "cpu_percent": {
+        "min": 0.0069,
+        "max": 2.4867,
+        "median": 0.0742,
+        "mean": 1.0401222222222222
+      },
+      "ram_bytes": {
+        "min": 59748352.0,
+        "max": 60239872.0,
+        "median": 59813888.0,
+        "mean": 59967260.44444445
+      },
+      "ram_mib": {
+        "min": 56.98046875,
+        "max": 57.44921875,
+        "median": 57.04296875,
+        "mean": 57.189236111111114
+      },
+      "ram_limit_bytes": 268435456.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 2033.7858660513332,
+        "median": 406.84436753548573,
+        "mean": 546.7857424173937
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 65.44262137342913,
+        "median": 0.0,
+        "mean": 14.522616451575585
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "pids_max": 7
+    },
+    "postgres": {
+      "samples": 10,
+      "cpu_percent": {
+        "min": 0.0123,
+        "max": 10.2052,
+        "median": 5.2833000000000006,
+        "mean": 5.06752
+      },
+      "ram_bytes": {
+        "min": 49537024.0,
+        "max": 143413248.0,
+        "median": 131950592.0,
+        "mean": 114933760.0
+      },
+      "ram_mib": {
+        "min": 47.2421875,
+        "max": 136.76953125,
+        "median": 125.837890625,
+        "mean": 109.609375
+      },
+      "ram_limit_bytes": 805306368.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 1807628.8777464249,
+        "median": 30565.842066932815,
+        "mean": 223128.35095180915
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 195239.19966254066,
+        "median": 146174.31956908375,
+        "mean": 127613.24514321124
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 365932.0367489169,
+        "median": 267639.44542512525,
+        "mean": 234561.95527075307
+      },
+      "pids_max": 35
+    },
+    "redis": {
+      "samples": 10,
+      "cpu_percent": {
+        "min": 0.0,
+        "max": 2.6029,
+        "median": 0.54985,
+        "mean": 0.9896900000000001
+      },
+      "ram_bytes": {
+        "min": 0.0,
+        "max": 5513216.0,
+        "median": 4139008.0,
+        "mean": 3804364.8
+      },
+      "ram_mib": {
+        "min": 0.0,
+        "max": 5.2578125,
+        "median": 3.947265625,
+        "mean": 3.628125
+      },
+      "ram_limit_bytes": 167772160.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 7117.667637783321,
+        "median": 5557.946041918936,
+        "mean": 4616.414252181326
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 122193.17000313044,
+        "median": 103649.3950424632,
+        "mean": 80900.987542015
+      },
+      "pids_max": 12
+    }
+  },
+  "phases": [
+    {
+      "scenario": "stress",
+      "phase": "baseline",
+      "component": "api",
+      "samples": 3,
+      "cpu_percent": {
+        "min": 98.4566,
+        "max": 100.0,
+        "median": 100.0,
+        "mean": 99.48553333333332
+      },
+      "ram_bytes": {
+        "min": 466116608.0,
+        "max": 488902656.0,
+        "median": 479805440.0,
+        "mean": 478274901.3333333
+      },
+      "ram_mib": {
+        "min": 444.5234375,
+        "max": 466.25390625,
+        "median": 457.578125,
+        "mean": 456.1184895833333
+      },
+      "ram_limit_bytes": 1073741824.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 3660.8145588924,
+        "median": 2025.4530870486237,
+        "mean": 1895.4225486470077
+      },
+      "net_rx_bps": {
+        "min": 79525.5954363297,
+        "max": 565355.8668071796,
+        "median": 335729.72807672614,
+        "mean": 326870.39677341183
+      },
+      "net_tx_bps": {
+        "min": 162802.07592864695,
+        "max": 841619.0908375329,
+        "median": 527859.8761346072,
+        "mean": 510760.34763359575
+      },
+      "pids_max": 68
+    },
+    {
+      "scenario": "stress",
+      "phase": "baseline",
+      "component": "generator",
+      "samples": 3,
+      "cpu_percent": {
+        "min": 6.1388,
+        "max": 16.1872,
+        "median": 15.1564,
+        "mean": 12.494133333333332
+      },
+      "ram_bytes": {
+        "min": 80715776.0,
+        "max": 111644672.0,
+        "median": 103870464.0,
+        "mean": 98743637.33333333
+      },
+      "ram_mib": {
+        "min": 76.9765625,
+        "max": 106.47265625,
+        "median": 99.05859375,
+        "mean": 94.16927083333333
+      },
+      "ram_limit_bytes": 1073741824.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 543566.458953357,
+        "median": 163934.4169394624,
+        "mean": 235833.62529760646
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 137073.83628930803,
+        "median": 43799.63181481436,
+        "mean": 60291.15603470746
+      },
+      "pids_max": 21
+    },
+    {
+      "scenario": "stress",
+      "phase": "baseline",
+      "component": "minio",
+      "samples": 3,
+      "cpu_percent": {
+        "min": 0.0069,
+        "max": 2.2279,
+        "median": 2.2225,
+        "mean": 1.4857666666666667
+      },
+      "ram_bytes": {
+        "min": 59748352.0,
+        "max": 59813888.0,
+        "median": 59760640.0,
+        "mean": 59774293.333333336
+      },
+      "ram_mib": {
+        "min": 56.98046875,
+        "max": 57.04296875,
+        "median": 56.9921875,
+        "mean": 57.005208333333336
+      },
+      "ram_limit_bytes": 268435456.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 405.09061740972476,
+        "max": 2033.7858660513332,
+        "median": 451.78825580372194,
+        "mean": 963.55491308826
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 65.44262137342913,
+        "median": 0.0,
+        "mean": 21.81420712447638
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "pids_max": 6
+    },
+    {
+      "scenario": "stress",
+      "phase": "baseline",
+      "component": "postgres",
+      "samples": 3,
+      "cpu_percent": {
+        "min": 1.73,
+        "max": 7.495,
+        "median": 4.8834,
+        "mean": 4.7028
+      },
+      "ram_bytes": {
+        "min": 59322368.0,
+        "max": 108048384.0,
+        "median": 99180544.0,
+        "mean": 88850432.0
+      },
+      "ram_mib": {
+        "min": 56.57421875,
+        "max": 103.04296875,
+        "median": 94.5859375,
+        "mean": 84.734375
+      },
+      "ram_limit_bytes": 805306368.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 1807628.8777464249,
+        "median": 21234.04802277493,
+        "mean": 609620.9752564
+      },
+      "net_rx_bps": {
+        "min": 36862.17021027944,
+        "max": 176612.91936296635,
+        "median": 132985.9289252961,
+        "mean": 115487.00616618064
+      },
+      "net_tx_bps": {
+        "min": 66022.36951239435,
+        "max": 329012.039792382,
+        "median": 232210.0867058504,
+        "mean": 209081.49867020894
+      },
+      "pids_max": 26
+    },
+    {
+      "scenario": "stress",
+      "phase": "baseline",
+      "component": "redis",
+      "samples": 3,
+      "cpu_percent": {
+        "min": 0.5091,
+        "max": 0.5609,
+        "median": 0.5388,
+        "mean": 0.5362666666666667
+      },
+      "ram_bytes": {
+        "min": 3948544.0,
+        "max": 4280320.0,
+        "median": 4210688.0,
+        "mean": 4146517.3333333335
+      },
+      "ram_mib": {
+        "min": 3.765625,
+        "max": 4.08203125,
+        "median": 4.015625,
+        "mean": 3.9544270833333335
+      },
+      "ram_limit_bytes": 167772160.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "net_rx_bps": {
+        "min": 5119.568333283631,
+        "max": 7117.667637783321,
+        "median": 6402.353934091578,
+        "mean": 6213.196635052843
+      },
+      "net_tx_bps": {
+        "min": 42632.44176949715,
+        "max": 105232.47064345394,
+        "median": 102066.31944147246,
+        "mean": 83310.41061814118
+      },
+      "pids_max": 6
+    },
+    {
+      "scenario": "stress",
+      "phase": "overload",
+      "component": "api",
+      "samples": 3,
+      "cpu_percent": {
+        "min": 100.0,
+        "max": 100.0,
+        "median": 100.0,
+        "mean": 100.0
+      },
+      "ram_bytes": {
+        "min": 488902656.0,
+        "max": 521670656.0,
+        "median": 504115200.0,
+        "mean": 504896170.6666667
+      },
+      "ram_mib": {
+        "min": 466.25390625,
+        "max": 497.50390625,
+        "median": 480.76171875,
+        "mean": 481.5065104166667
+      },
+      "ram_limit_bytes": 1073741824.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 1621.9251188384285,
+        "median": 0.0,
+        "mean": 540.6417062794761
+      },
+      "net_rx_bps": {
+        "min": 424922.78741450876,
+        "max": 595203.1590432655,
+        "median": 565355.8668071796,
+        "mean": 528493.9377549846
+      },
+      "net_tx_bps": {
+        "min": 663040.3737535697,
+        "max": 902650.2318933941,
+        "median": 841619.0908375329,
+        "mean": 802436.5654948322
+      },
+      "pids_max": 120
+    },
+    {
+      "scenario": "stress",
+      "phase": "overload",
+      "component": "generator",
+      "samples": 3,
+      "cpu_percent": {
+        "min": 5.3876,
+        "max": 12.0343,
+        "median": 6.1388,
+        "mean": 7.853566666666667
+      },
+      "ram_bytes": {
+        "min": 111644672.0,
+        "max": 143843328.0,
+        "median": 129601536.0,
+        "mean": 128363178.66666667
+      },
+      "ram_mib": {
+        "min": 106.47265625,
+        "max": 137.1796875,
+        "median": 123.59765625,
+        "mean": 122.41666666666667
+      },
+      "ram_limit_bytes": 1073741824.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 108668.9829621747,
+        "median": 0.0,
+        "mean": 36222.9943207249
+      },
+      "net_rx_bps": {
+        "min": 483309.05409883306,
+        "max": 546344.743721772,
+        "median": 543566.458953357,
+        "mean": 524406.7522579873
+      },
+      "net_tx_bps": {
+        "min": 123585.37202626742,
+        "max": 138578.96901903537,
+        "median": 137073.83628930803,
+        "mean": 133079.3924448703
+      },
+      "pids_max": 21
+    },
+    {
+      "scenario": "stress",
+      "phase": "overload",
+      "component": "minio",
+      "samples": 3,
+      "cpu_percent": {
+        "min": 0.0107,
+        "max": 2.2225,
+        "median": 0.0154,
+        "mean": 0.7495333333333334
+      },
+      "ram_bytes": {
+        "min": 59777024.0,
+        "max": 60174336.0,
+        "median": 59813888.0,
+        "mean": 59921749.333333336
+      },
+      "ram_mib": {
+        "min": 57.0078125,
+        "max": 57.38671875,
+        "median": 57.04296875,
+        "mean": 57.145833333333336
+      },
+      "ram_limit_bytes": 268435456.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 1216.4438391288213,
+        "median": 451.78825580372194,
+        "mean": 556.0773649775144
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 58.30773284886684,
+        "median": 6.953193841884303,
+        "mean": 21.75364223025038
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "pids_max": 7
+    },
+    {
+      "scenario": "stress",
+      "phase": "overload",
+      "component": "postgres",
+      "samples": 3,
+      "cpu_percent": {
+        "min": 7.495,
+        "max": 10.2052,
+        "median": 9.1018,
+        "mean": 8.934
+      },
+      "ram_bytes": {
+        "min": 108048384.0,
+        "max": 134742016.0,
+        "median": 129159168.0,
+        "mean": 123983189.33333333
+      },
+      "ram_mib": {
+        "min": 103.04296875,
+        "max": 128.5,
+        "median": 123.17578125,
+        "mean": 118.23958333333333
+      },
+      "ram_limit_bytes": 805306368.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 104208.68888536903,
+        "median": 21234.04802277493,
+        "mean": 41814.24563604799
+      },
+      "net_rx_bps": {
+        "min": 141191.45482196208,
+        "max": 176612.91936296635,
+        "median": 172954.0008864483,
+        "mean": 163586.12502379224
+      },
+      "net_tx_bps": {
+        "min": 260561.40341591684,
+        "max": 329012.039792382,
+        "median": 322252.8812378064,
+        "mean": 303942.1081487017
+      },
+      "pids_max": 34
+    },
+    {
+      "scenario": "stress",
+      "phase": "overload",
+      "component": "redis",
+      "samples": 3,
+      "cpu_percent": {
+        "min": 0.5609,
+        "max": 2.2716,
+        "median": 1.9202,
+        "mean": 1.5842333333333334
+      },
+      "ram_bytes": {
+        "min": 4210688.0,
+        "max": 5513216.0,
+        "median": 4231168.0,
+        "mean": 4651690.666666667
+      },
+      "ram_mib": {
+        "min": 4.015625,
+        "max": 5.2578125,
+        "median": 4.03515625,
+        "mean": 4.436197916666667
+      },
+      "ram_limit_bytes": 167772160.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "net_rx_bps": {
+        "min": 5119.568333283631,
+        "max": 5667.051643816904,
+        "median": 5450.238607346711,
+        "mean": 5412.286194815749
+      },
+      "net_tx_bps": {
+        "min": 105232.47064345394,
+        "max": 118868.72264929551,
+        "median": 108606.12148448535,
+        "mean": 110902.43825907826
+      },
+      "pids_max": 12
+    },
+    {
+      "scenario": "stress",
+      "phase": "recovery",
+      "component": "api",
+      "samples": 2,
+      "cpu_percent": {
+        "min": 100.0,
+        "max": 100.0,
+        "median": 100.0,
+        "mean": 100.0
+      },
+      "ram_bytes": {
+        "min": 528728064.0,
+        "max": 535638016.0,
+        "median": 532183040.0,
+        "mean": 532183040.0
+      },
+      "ram_mib": {
+        "min": 504.234375,
+        "max": 510.82421875,
+        "median": 507.529296875,
+        "mean": 507.529296875
+      },
+      "ram_limit_bytes": 1073741824.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "net_rx_bps": {
+        "min": 579732.60707828,
+        "max": 637285.6587569631,
+        "median": 608509.1329176215,
+        "mean": 608509.1329176215
+      },
+      "net_tx_bps": {
+        "min": 881158.4090103314,
+        "max": 952434.8976179743,
+        "median": 916796.6533141528,
+        "mean": 916796.6533141528
+      },
+      "pids_max": 120
+    },
+    {
+      "scenario": "stress",
+      "phase": "recovery",
+      "component": "generator",
+      "samples": 2,
+      "cpu_percent": {
+        "min": 5.4445,
+        "max": 8.0203,
+        "median": 6.7324,
+        "mean": 6.7324
+      },
+      "ram_bytes": {
+        "min": 144224256.0,
+        "max": 144310272.0,
+        "median": 144267264.0,
+        "mean": 144267264.0
+      },
+      "ram_mib": {
+        "min": 137.54296875,
+        "max": 137.625,
+        "median": 137.583984375,
+        "mean": 137.583984375
+      },
+      "ram_limit_bytes": 1073741824.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "net_rx_bps": {
+        "min": 557657.2496299054,
+        "max": 693236.3376738281,
+        "median": 625446.7936518667,
+        "mean": 625446.7936518667
+      },
+      "net_tx_bps": {
+        "min": 141341.56638396424,
+        "max": 186037.4481451654,
+        "median": 163689.5072645648,
+        "mean": 163689.5072645648
+      },
+      "pids_max": 21
+    },
+    {
+      "scenario": "stress",
+      "phase": "recovery",
+      "component": "minio",
+      "samples": 2,
+      "cpu_percent": {
+        "min": 0.0742,
+        "max": 2.4867,
+        "median": 1.2804499999999999,
+        "mean": 1.2804499999999999
+      },
+      "ram_bytes": {
+        "min": 60198912.0,
+        "max": 60239872.0,
+        "median": 60219392.0,
+        "mean": 60219392.0
+      },
+      "ram_mib": {
+        "min": 57.41015625,
+        "max": 57.44921875,
+        "median": 57.4296875,
+        "mean": 57.4296875
+      },
+      "ram_limit_bytes": 268435456.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 407.1187358274562,
+        "median": 203.5593679137281,
+        "mean": 203.5593679137281
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "pids_max": 7
+    },
+    {
+      "scenario": "stress",
+      "phase": "recovery",
+      "component": "postgres",
+      "samples": 2,
+      "cpu_percent": {
+        "min": 3.1527,
+        "max": 7.0338,
+        "median": 5.09325,
+        "mean": 5.09325
+      },
+      "ram_bytes": {
+        "min": 140550144.0,
+        "max": 142491648.0,
+        "median": 141520896.0,
+        "mean": 141520896.0
+      },
+      "ram_mib": {
+        "min": 134.0390625,
+        "max": 135.890625,
+        "median": 134.96484375,
+        "mean": 134.96484375
+      },
+      "ram_limit_bytes": 805306368.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 7207.6922495452745,
+        "max": 39897.6361110907,
+        "median": 23552.66418031799,
+        "mean": 23552.66418031799
+      },
+      "net_rx_bps": {
+        "min": 167733.51552624762,
+        "max": 195239.19966254066,
+        "median": 181486.35759439413,
+        "mean": 181486.35759439413
+      },
+      "net_tx_bps": {
+        "min": 305367.677406705,
+        "max": 365932.0367489169,
+        "median": 335649.8570778109,
+        "mean": 335649.8570778109
+      },
+      "pids_max": 35
+    },
+    {
+      "scenario": "stress",
+      "phase": "recovery",
+      "component": "redis",
+      "samples": 2,
+      "cpu_percent": {
+        "min": 0.5351,
+        "max": 0.6099,
+        "median": 0.5725,
+        "mean": 0.5725
+      },
+      "ram_bytes": {
+        "min": 4067328.0,
+        "max": 4231168.0,
+        "median": 4149248.0,
+        "mean": 4149248.0
+      },
+      "ram_mib": {
+        "min": 3.87890625,
+        "max": 4.03515625,
+        "median": 3.95703125,
+        "mean": 3.95703125
+      },
+      "ram_limit_bytes": 167772160.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "net_rx_bps": {
+        "min": 5665.653476491162,
+        "max": 5694.69259045368,
+        "median": 5680.173033472422,
+        "mean": 5680.173033472422
+      },
+      "net_tx_bps": {
+        "min": 112513.7301244629,
+        "max": 122193.17000313044,
+        "median": 117353.45006379667,
+        "mean": 117353.45006379667
+      },
+      "pids_max": 6
+    }
+  ],
+  "all": [
+    {
+      "phase": "all",
+      "component": "api",
+      "samples": 10,
+      "cpu_percent": {
+        "min": 0.0851,
+        "max": 100.0,
+        "median": 100.0,
+        "mean": 80.85776
+      },
+      "ram_bytes": {
+        "min": 424644608.0,
+        "max": 537587712.0,
+        "median": 512892928.0,
+        "mean": 501723955.2
+      },
+      "ram_mib": {
+        "min": 404.97265625,
+        "max": 512.68359375,
+        "median": 489.1328125,
+        "mean": 478.48125
+      },
+      "ram_limit_bytes": 1073741824.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 3660.8145588924,
+        "median": 810.9625594192142,
+        "mean": 1237.3621686213412
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 637285.6587569631,
+        "median": 522428.6781892495,
+        "mean": 426261.2758991752
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 952434.8976179743,
+        "median": 802977.8981853577,
+        "mean": 662620.2206666761
+      },
+      "pids_max": 120
+    },
+    {
+      "phase": "all",
+      "component": "generator",
+      "samples": 8,
+      "cpu_percent": {
+        "min": 5.3876,
+        "max": 16.1872,
+        "median": 7.521850000000001,
+        "mean": 9.4240625
+      },
+      "ram_bytes": {
+        "min": 80715776.0,
+        "max": 146411520.0,
+        "median": 136722432.0,
+        "mean": 125577728.0
+      },
+      "ram_mib": {
+        "min": 76.9765625,
+        "max": 139.62890625,
+        "median": 130.388671875,
+        "mean": 119.76025390625
+      },
+      "ram_limit_bytes": 1073741824.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 130597.04197889092,
+        "median": 0.0,
+        "mean": 29908.253117633205
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 693236.3376738281,
+        "median": 518453.3370242247,
+        "mean": 435173.5595140313
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 186037.4481451654,
+        "median": 137826.4026541717,
+        "mean": 114303.56322602548
+      },
+      "pids_max": 21
+    },
+    {
+      "phase": "all",
+      "component": "minio",
+      "samples": 9,
+      "cpu_percent": {
+        "min": 0.0069,
+        "max": 2.4867,
+        "median": 0.0742,
+        "mean": 1.0401222222222222
+      },
+      "ram_bytes": {
+        "min": 59748352.0,
+        "max": 60239872.0,
+        "median": 59813888.0,
+        "mean": 59967260.44444445
+      },
+      "ram_mib": {
+        "min": 56.98046875,
+        "max": 57.44921875,
+        "median": 57.04296875,
+        "mean": 57.189236111111114
+      },
+      "ram_limit_bytes": 268435456.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 2033.7858660513332,
+        "median": 406.84436753548573,
+        "mean": 546.7857424173937
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 65.44262137342913,
+        "median": 0.0,
+        "mean": 14.522616451575585
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "pids_max": 7
+    },
+    {
+      "phase": "all",
+      "component": "postgres",
+      "samples": 10,
+      "cpu_percent": {
+        "min": 0.0123,
+        "max": 10.2052,
+        "median": 5.2833000000000006,
+        "mean": 5.06752
+      },
+      "ram_bytes": {
+        "min": 49537024.0,
+        "max": 143413248.0,
+        "median": 131950592.0,
+        "mean": 114933760.0
+      },
+      "ram_mib": {
+        "min": 47.2421875,
+        "max": 136.76953125,
+        "median": 125.837890625,
+        "mean": 109.609375
+      },
+      "ram_limit_bytes": 805306368.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 1807628.8777464249,
+        "median": 30565.842066932815,
+        "mean": 223128.35095180915
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 195239.19966254066,
+        "median": 146174.31956908375,
+        "mean": 127613.24514321124
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 365932.0367489169,
+        "median": 267639.44542512525,
+        "mean": 234561.95527075307
+      },
+      "pids_max": 35
+    },
+    {
+      "phase": "all",
+      "component": "redis",
+      "samples": 10,
+      "cpu_percent": {
+        "min": 0.0,
+        "max": 2.6029,
+        "median": 0.54985,
+        "mean": 0.9896900000000001
+      },
+      "ram_bytes": {
+        "min": 0.0,
+        "max": 5513216.0,
+        "median": 4139008.0,
+        "mean": 3804364.8
+      },
+      "ram_mib": {
+        "min": 0.0,
+        "max": 5.2578125,
+        "median": 3.947265625,
+        "mean": 3.628125
+      },
+      "ram_limit_bytes": 167772160.0,
+      "disk_read_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "disk_write_bps": {
+        "min": 0.0,
+        "max": 0.0,
+        "median": 0.0,
+        "mean": 0.0
+      },
+      "net_rx_bps": {
+        "min": 0.0,
+        "max": 7117.667637783321,
+        "median": 5557.946041918936,
+        "mean": 4616.414252181326
+      },
+      "net_tx_bps": {
+        "min": 0.0,
+        "max": 122193.17000313044,
+        "median": 103649.3950424632,
+        "mean": 80900.987542015
+      },
+      "pids_max": 12
+    }
+  ]
+}

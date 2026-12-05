@@ -1,0 +1,1 @@
+{"run_id":"lr6-final-ramp-on-extended","profile":"ramp","workload":"auth","started_at":"2026-12-05T14:04:03.452454811Z","finished_at":"2026-12-05T14:06:05.268561793Z","early_stopped":false,"termination_reason":"planned duration reached","coroutines":100,"dispatcher_threads":2}

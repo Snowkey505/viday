@@ -1,0 +1,1 @@
+{"run_id":"lr6-final-soak-10pct-off-default","profile":"soak-10pct","workload":"auth","started_at":"2026-12-05T15:35:17.913927585Z","finished_at":"2026-12-05T15:36:49.141138006Z","early_stopped":false,"termination_reason":"planned duration reached","coroutines":100,"dispatcher_threads":2}
