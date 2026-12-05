@@ -34,6 +34,7 @@ import org.springframework.stereotype.Component
 class SmtpEmailSender(
     private val mailSender: JavaMailSender,
     @Value("\${spring.mail.host:}") private val smtpHost: String,
+    @Value("\${spring.mail.username:}") private val smtpUsername: String,
     @Value("\${viday.auth.email.from:}") private val from: String,
     @Value("\${viday.auth.email.from-name:VIDAY}") private val fromName: String,
 ) : EmailSenderPort {
@@ -46,6 +47,16 @@ class SmtpEmailSender(
         }
         require(from.isNotBlank()) {
             "VIDAY_AUTH_EMAIL_FROM must be set when VIDAY_AUTH_EMAIL_PROVIDER=smtp"
+        }
+        // Mail.ru и многие другие провайдеры отклоняют письмо, если From не
+        // совпадает с логином SMTP. Типичная опечатка в env — неправильный
+        // адрес, из-за которого «ничего не приходит» без явной ошибки в API.
+        if (smtpUsername.isNotBlank() && !from.equals(smtpUsername, ignoreCase = true)) {
+            logger.warn(
+                "VIDAY_AUTH_EMAIL_FROM ({}) differs from SMTP_USERNAME ({}); " +
+                    "some providers (e.g. mail.ru) may reject the message",
+                from, smtpUsername,
+            )
         }
     }
 
