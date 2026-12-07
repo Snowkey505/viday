@@ -1,0 +1,1 @@
+{"uuid":"af2f329e-453b-47c0-b7fb-1b081f4c9b32","name":"BusinessFlowIT","children":["9868a8f6-af87-4d50-a769-e7a833c590b5"],"befores":[],"afters":[{"name":"closePool","status":"passed","stage":"finished","steps":[],"attachments":[],"parameters":[],"start":1796684386455,"stop":1796684386461}],"start":1796684382985,"stop":1796684386477}
