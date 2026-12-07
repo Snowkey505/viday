@@ -189,61 +189,76 @@ import java.util.concurrent.atomic.AtomicLong
 <span class="fc" id="L189">        sb.append(',')</span>
 <span class="fc" id="L190">        str(sb, &quot;scope&quot;, span.instrumentationScopeInfo.name)</span>
 <span class="fc" id="L191">        sb.append(',')</span>
-<span class="fc" id="L192">        sb.append(&quot;\&quot;attributes\&quot;:{&quot;)</span>
-<span class="fc" id="L193">        var first = true</span>
-<span class="fc" id="L194">        span.attributes.forEach { key, value -&gt;</span>
-<span class="pc bpc" id="L195" title="1 of 2 branches missed.">            if (!first) sb.append(',')</span>
-<span class="fc" id="L196">            first = false</span>
-<span class="pc bpc" id="L197" title="2 of 4 branches missed.">            str(sb, key.key, value?.toString() ?: &quot;&quot;)</span>
-<span class="fc" id="L198">        }</span>
-<span class="fc" id="L199">        sb.append(&quot;},\&quot;events\&quot;:[&quot;)</span>
-<span class="fc" id="L200">        var firstEvent = true</span>
-<span class="pc bpc" id="L201" title="1 of 2 branches missed.">        for (event in span.events) {</span>
-<span class="nc bnc" id="L202" title="All 2 branches missed.">            if (!firstEvent) sb.append(',')</span>
-<span class="nc" id="L203">            firstEvent = false</span>
-<span class="nc" id="L204">            sb.append('{')</span>
-<span class="nc" id="L205">            str(sb, &quot;name&quot;, event.name)</span>
-<span class="nc" id="L206">            sb.append(',')</span>
-<span class="nc" id="L207">            num(sb, &quot;epochNanos&quot;, event.epochNanos)</span>
-<span class="nc" id="L208">            sb.append(',')</span>
-<span class="nc" id="L209">            sb.append(&quot;\&quot;attributes\&quot;:{&quot;)</span>
-<span class="nc" id="L210">            var firstAttr = true</span>
-<span class="nc" id="L211">            event.attributes.forEach { key, value -&gt;</span>
-<span class="nc bnc" id="L212" title="All 2 branches missed.">                if (!firstAttr) sb.append(',')</span>
-<span class="nc" id="L213">                firstAttr = false</span>
-<span class="nc bnc" id="L214" title="All 4 branches missed.">                str(sb, key.key, value?.toString() ?: &quot;&quot;)</span>
-<span class="nc" id="L215">            }</span>
-<span class="nc" id="L216">            sb.append(&quot;}}&quot;)</span>
-        }
-<span class="fc" id="L218">        sb.append(&quot;]}&quot;)</span>
-<span class="fc" id="L219">        return sb.toString()</span>
+<span class="fc" id="L192">        appendAttributes(sb, span)</span>
+<span class="fc" id="L193">        appendEvents(sb, span)</span>
+<span class="fc" id="L194">        return sb.toString()</span>
     }
 
-    private fun str(sb: StringBuilder, key: String, value: String) {
-<span class="fc" id="L223">        sb.append('&quot;').append(escape(key)).append(&quot;\&quot;:\&quot;&quot;).append(escape(value)).append('&quot;')</span>
+    // ЛР7: сериализация attributes/events вынесена из spanToJson (было CC 10).
+    private fun appendAttributes(sb: StringBuilder, span: SpanData) {
+<span class="fc" id="L199">        sb.append(&quot;\&quot;attributes\&quot;:{&quot;)</span>
+<span class="fc" id="L200">        var first = true</span>
+<span class="fc" id="L201">        span.attributes.forEach { key, value -&gt;</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">            if (!first) sb.append(',')</span>
+<span class="fc" id="L203">            first = false</span>
+<span class="pc bpc" id="L204" title="2 of 4 branches missed.">            str(sb, key.key, value?.toString() ?: &quot;&quot;)</span>
+<span class="fc" id="L205">        }</span>
+<span class="fc" id="L206">        sb.append('}')</span>
+<span class="fc" id="L207">    }</span>
+
+    private fun appendEvents(sb: StringBuilder, span: SpanData) {
+<span class="fc" id="L210">        sb.append(&quot;,\&quot;events\&quot;:[&quot;)</span>
+<span class="fc" id="L211">        var firstEvent = true</span>
+<span class="pc bpc" id="L212" title="1 of 2 branches missed.">        for (event in span.events) {</span>
+<span class="nc bnc" id="L213" title="All 2 branches missed.">            if (!firstEvent) sb.append(',')</span>
+<span class="nc" id="L214">            firstEvent = false</span>
+<span class="nc" id="L215">            sb.append('{')</span>
+<span class="nc" id="L216">            str(sb, &quot;name&quot;, event.name)</span>
+<span class="nc" id="L217">            sb.append(',')</span>
+<span class="nc" id="L218">            num(sb, &quot;epochNanos&quot;, event.epochNanos)</span>
+<span class="nc" id="L219">            sb.append(',')</span>
+<span class="nc" id="L220">            appendAttributes(sb, event.attributes)</span>
+<span class="nc" id="L221">            sb.append('}')</span>
+        }
+<span class="fc" id="L223">        sb.append(&quot;]}&quot;)</span>
 <span class="fc" id="L224">    }</span>
 
+    private fun appendAttributes(sb: StringBuilder, attributes: io.opentelemetry.api.common.Attributes) {
+<span class="nc" id="L227">        sb.append(&quot;\&quot;attributes\&quot;:{&quot;)</span>
+<span class="nc" id="L228">        var first = true</span>
+<span class="nc" id="L229">        attributes.forEach { key, value -&gt;</span>
+<span class="nc bnc" id="L230" title="All 2 branches missed.">            if (!first) sb.append(',')</span>
+<span class="nc" id="L231">            first = false</span>
+<span class="nc bnc" id="L232" title="All 4 branches missed.">            str(sb, key.key, value?.toString() ?: &quot;&quot;)</span>
+<span class="nc" id="L233">        }</span>
+<span class="nc" id="L234">        sb.append('}')</span>
+<span class="nc" id="L235">    }</span>
+
+    private fun str(sb: StringBuilder, key: String, value: String) {
+<span class="fc" id="L238">        sb.append('&quot;').append(escape(key)).append(&quot;\&quot;:\&quot;&quot;).append(escape(value)).append('&quot;')</span>
+<span class="fc" id="L239">    }</span>
+
     private fun num(sb: StringBuilder, key: String, value: Long) {
-<span class="fc" id="L227">        sb.append('&quot;').append(escape(key)).append(&quot;\&quot;:&quot;).append(value)</span>
-<span class="fc" id="L228">    }</span>
+<span class="fc" id="L242">        sb.append('&quot;').append(escape(key)).append(&quot;\&quot;:&quot;).append(value)</span>
+<span class="fc" id="L243">    }</span>
 
     private fun escape(value: String): String {
-<span class="fc" id="L231">        val sb = StringBuilder(value.length)</span>
-<span class="fc bfc" id="L232" title="All 2 branches covered.">        for (ch in value) {</span>
-<span class="pc bpc" id="L233" title="5 of 6 branches missed.">            when (ch) {</span>
-<span class="nc" id="L234">                '&quot;' -&gt; sb.append(&quot;\\\&quot;&quot;)</span>
-<span class="nc" id="L235">                '\\' -&gt; sb.append(&quot;\\\\&quot;)</span>
-<span class="nc" id="L236">                '\n' -&gt; sb.append(&quot;\\n&quot;)</span>
-<span class="nc" id="L237">                '\r' -&gt; sb.append(&quot;\\r&quot;)</span>
-<span class="nc" id="L238">                '\t' -&gt; sb.append(&quot;\\t&quot;)</span>
-<span class="pc bpc" id="L239" title="1 of 2 branches missed.">                else -&gt; if (ch.code &lt; 0x20) sb.append(String.format(&quot;\\u%04x&quot;, ch.code)) else sb.append(ch)</span>
+<span class="fc" id="L246">        val sb = StringBuilder(value.length)</span>
+<span class="fc bfc" id="L247" title="All 2 branches covered.">        for (ch in value) {</span>
+<span class="pc bpc" id="L248" title="5 of 6 branches missed.">            when (ch) {</span>
+<span class="nc" id="L249">                '&quot;' -&gt; sb.append(&quot;\\\&quot;&quot;)</span>
+<span class="nc" id="L250">                '\\' -&gt; sb.append(&quot;\\\\&quot;)</span>
+<span class="nc" id="L251">                '\n' -&gt; sb.append(&quot;\\n&quot;)</span>
+<span class="nc" id="L252">                '\r' -&gt; sb.append(&quot;\\r&quot;)</span>
+<span class="nc" id="L253">                '\t' -&gt; sb.append(&quot;\\t&quot;)</span>
+<span class="pc bpc" id="L254" title="1 of 2 branches missed.">                else -&gt; if (ch.code &lt; 0x20) sb.append(String.format(&quot;\\u%04x&quot;, ch.code)) else sb.append(ch)</span>
             }
         }
-<span class="fc" id="L242">        return sb.toString()</span>
+<span class="fc" id="L257">        return sb.toString()</span>
     }
 
     private companion object {
-<span class="pc" id="L246">        val SERVICE_NAME: AttributeKey&lt;String&gt; = AttributeKey.stringKey(&quot;service.name&quot;)</span>
+<span class="pc" id="L261">        val SERVICE_NAME: AttributeKey&lt;String&gt; = AttributeKey.stringKey(&quot;service.name&quot;)</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

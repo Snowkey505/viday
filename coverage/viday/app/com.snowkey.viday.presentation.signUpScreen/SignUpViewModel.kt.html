@@ -146,71 +146,83 @@ import kotlinx.coroutines.launch
 <span class="nc" id="L146">        viewModelScope.launch {</span>
 <span class="nc" id="L147">            try {</span>
 <span class="nc" id="L148">                val response = resendTwoFactorUseCase(challengeId)</span>
-<span class="nc bnc" id="L149" title="All 4 branches missed.">                when (response.error) {</span>
-                    AuthError.OK -&gt; {
-<span class="nc" id="L151">                        _snackbarMessage.value = R.string.code_resent</span>
-<span class="nc bnc" id="L152" title="All 2 branches missed.">                        val seconds = response.resendAvailableInSeconds ?: 60</span>
-<span class="nc bnc" id="L153" title="All 2 branches missed.">                        if (current != null) {</span>
-<span class="nc" id="L154">                            _uiState.value = current.copy(</span>
-<span class="nc" id="L155">                                resendAvailableInSeconds = seconds,</span>
-<span class="nc bnc" id="L156" title="All 2 branches missed.">                                codeExpiresInSeconds = response.codeExpiresInSeconds</span>
-<span class="nc" id="L157">                                    ?: current.codeExpiresInSeconds</span>
-                            )
-                        }
-<span class="nc" id="L160">                        startResendCountdown(seconds)</span>
-                    }
-
-                    AuthError.RESEND_TOO_SOON -&gt; {
-<span class="nc" id="L164">                        _snackbarMessage.value = R.string.resend_too_soon</span>
-<span class="nc bnc" id="L165" title="All 2 branches missed.">                        startResendCountdown(response.retryAfterSeconds ?: 60)</span>
-                    }
-
-                    AuthError.EMAIL_DELIVERY_FAILED -&gt; {
-<span class="nc" id="L169">                        _snackbarMessage.value = R.string.email_delivery_error</span>
-<span class="nc bnc" id="L170" title="All 2 branches missed.">                        _uiState.value = current ?: SignUpUiState.Idle</span>
-                    }
-
-                    else -&gt; {
-<span class="nc" id="L174">                        _snackbarMessage.value = response.error.toErrorMessageId()</span>
-<span class="nc bnc" id="L175" title="All 2 branches missed.">                        _uiState.value = current ?: SignUpUiState.Idle</span>
-                    }
-                }
-<span class="nc" id="L178">            } catch (e: Exception) {</span>
-<span class="nc" id="L179">                _snackbarMessage.value = R.string.network_error</span>
-<span class="nc bnc" id="L180" title="All 2 branches missed.">                _uiState.value = current ?: SignUpUiState.Idle</span>
+<span class="nc" id="L149">                handleResendResponse(response, current)</span>
+<span class="nc" id="L150">            } catch (e: Exception) {</span>
+<span class="nc" id="L151">                _snackbarMessage.value = R.string.network_error</span>
+<span class="nc bnc" id="L152" title="All 2 branches missed.">                _uiState.value = current ?: SignUpUiState.Idle</span>
             }
-<span class="nc" id="L182">        }</span>
-<span class="nc" id="L183">    }</span>
+<span class="nc" id="L154">        }</span>
+<span class="nc" id="L155">    }</span>
 
     private fun onAuthenticated(userId: Long?) {
-<span class="nc" id="L186">        viewModelScope.launch {</span>
-<span class="nc" id="L187">            prefsDataSource.setAuthData(</span>
-<span class="nc" id="L188">                AuthData(</span>
-<span class="nc" id="L189">                    login = _usernameField.value.trim(),</span>
-<span class="nc" id="L190">                    password = &quot;&quot;</span>
+<span class="nc" id="L158">        viewModelScope.launch {</span>
+<span class="nc" id="L159">            prefsDataSource.setAuthData(</span>
+<span class="nc" id="L160">                AuthData(</span>
+<span class="nc" id="L161">                    login = _usernameField.value.trim(),</span>
+<span class="nc" id="L162">                    password = &quot;&quot;</span>
                 )
             )
-<span class="nc" id="L193">        }</span>
-<span class="nc" id="L194">        stopResendCountdown()</span>
-<span class="nc bnc" id="L195" title="All 2 branches missed.">        _uiState.value = SignUpUiState.Success(userId ?: 0L)</span>
-<span class="nc" id="L196">    }</span>
+<span class="nc" id="L165">        }</span>
+<span class="nc" id="L166">        stopResendCountdown()</span>
+<span class="nc bnc" id="L167" title="All 2 branches missed.">        _uiState.value = SignUpUiState.Success(userId ?: 0L)</span>
+<span class="nc" id="L168">    }</span>
 
-    private fun startResendCountdown(seconds: Int) {
-<span class="nc bnc" id="L199" title="All 2 branches missed.">        resendJob?.cancel()</span>
-<span class="nc" id="L200">        _resendSeconds.value = seconds.coerceAtLeast(0)</span>
-<span class="nc bnc" id="L201" title="All 2 branches missed.">        if (seconds &lt;= 0) return</span>
-<span class="nc" id="L202">        resendJob = viewModelScope.launch {</span>
-<span class="nc bnc" id="L203" title="All 2 branches missed.">            while (_resendSeconds.value &gt; 0) {</span>
-<span class="nc" id="L204">                delay(1_000)</span>
-<span class="nc" id="L205">                _resendSeconds.value -= 1</span>
+    // ЛР7: успешный resend вынесен в отдельный helper (CC handleResendResponse 11 -&gt; 6).
+    private fun applyResendOk(
+        response: com.snowkey.viday.model.AuthResult,
+        current: SignUpUiState.TwoFactorRequired?,
+    ) {
+
+<span class="nc" id="L176">                _snackbarMessage.value = R.string.code_resent</span>
+<span class="nc bnc" id="L177" title="All 2 branches missed.">                val seconds = response.resendAvailableInSeconds ?: 60</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">                if (current != null) {</span>
+<span class="nc" id="L179">                    _uiState.value = current.copy(</span>
+<span class="nc" id="L180">                        resendAvailableInSeconds = seconds,</span>
+<span class="nc bnc" id="L181" title="All 2 branches missed.">                        codeExpiresInSeconds = response.codeExpiresInSeconds</span>
+<span class="nc" id="L182">                            ?: current.codeExpiresInSeconds</span>
+                    )
+                }
+<span class="nc" id="L185">                startResendCountdown(seconds)</span>
+<span class="nc" id="L186">                }</span>
+
+    // ЛР7: разбор ответа resend вынесен из resendTwoFactor (было CC 14).
+    private fun handleResendResponse(
+        response: com.snowkey.viday.model.AuthResult,
+        current: SignUpUiState.TwoFactorRequired?,
+    ) {
+<span class="nc bnc" id="L193" title="All 4 branches missed.">        when (response.error) {</span>
+<span class="nc" id="L194">            AuthError.OK -&gt; applyResendOk(response, current)</span>
+            AuthError.RESEND_TOO_SOON -&gt; {
+<span class="nc" id="L196">                _snackbarMessage.value = R.string.resend_too_soon</span>
+<span class="nc bnc" id="L197" title="All 2 branches missed.">                startResendCountdown(response.retryAfterSeconds ?: 60)</span>
             }
-<span class="nc" id="L207">        }</span>
+            AuthError.EMAIL_DELIVERY_FAILED -&gt; {
+<span class="nc" id="L200">                _snackbarMessage.value = R.string.email_delivery_error</span>
+<span class="nc bnc" id="L201" title="All 2 branches missed.">                _uiState.value = current ?: SignUpUiState.Idle</span>
+            }
+            else -&gt; {
+<span class="nc" id="L204">                _snackbarMessage.value = response.error.toErrorMessageId()</span>
+<span class="nc bnc" id="L205" title="All 2 branches missed.">                _uiState.value = current ?: SignUpUiState.Idle</span>
+            }
+        }
 <span class="nc" id="L208">    }</span>
 
-    private fun stopResendCountdown() {
+    private fun startResendCountdown(seconds: Int) {
 <span class="nc bnc" id="L211" title="All 2 branches missed.">        resendJob?.cancel()</span>
-<span class="nc" id="L212">        resendJob = null</span>
-<span class="nc" id="L213">        _resendSeconds.value = 0</span>
-<span class="nc" id="L214">    }</span>
+<span class="nc" id="L212">        _resendSeconds.value = seconds.coerceAtLeast(0)</span>
+<span class="nc bnc" id="L213" title="All 2 branches missed.">        if (seconds &lt;= 0) return</span>
+<span class="nc" id="L214">        resendJob = viewModelScope.launch {</span>
+<span class="nc bnc" id="L215" title="All 2 branches missed.">            while (_resendSeconds.value &gt; 0) {</span>
+<span class="nc" id="L216">                delay(1_000)</span>
+<span class="nc" id="L217">                _resendSeconds.value -= 1</span>
+            }
+<span class="nc" id="L219">        }</span>
+<span class="nc" id="L220">    }</span>
+
+    private fun stopResendCountdown() {
+<span class="nc bnc" id="L223" title="All 2 branches missed.">        resendJob?.cancel()</span>
+<span class="nc" id="L224">        resendJob = null</span>
+<span class="nc" id="L225">        _resendSeconds.value = 0</span>
+<span class="nc" id="L226">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

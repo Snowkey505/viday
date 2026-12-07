@@ -53,37 +53,39 @@ import retrofit2.HttpException
 <span class="nc" id="L53">        return try {</span>
 <span class="nc" id="L54">            apiService.followCreator(token = &quot;Bearer $token&quot;, userId = creatorUserId)</span>
 <span class="nc" id="L55">            UserResult(error = UserError.OK)</span>
-<span class="nc" id="L56">        } catch (e: HttpException) {</span>
-<span class="nc" id="L57">            when (e.code()) {</span>
-<span class="nc bnc" id="L58" title="All 4 branches missed.">                401, 403 -&gt; UserResult(error = UserError.ACCESS_ERROR)</span>
-<span class="nc bnc" id="L59" title="All 2 branches missed.">                404 -&gt; UserResult(error = UserError.NOT_FOUND)</span>
-<span class="nc bnc" id="L60" title="All 2 branches missed.">                409 -&gt; UserResult(error = UserError.ALREADY_FOLLOWING)</span>
-<span class="nc bnc" id="L61" title="All 6 branches missed.">                in 400..499 -&gt; UserResult(error = UserError.UNKNOWN_ERROR)</span>
-<span class="nc" id="L62">                else -&gt; UserResult(error = UserError.SERVER_ERROR)</span>
-            }
-<span class="nc" id="L64">        } catch (e: IOException) {</span>
-<span class="nc" id="L65">            UserResult(error = UserError.UNKNOWN_ERROR)</span>
-<span class="nc" id="L66">        } catch (_: Exception) {</span>
-<span class="nc" id="L67">            UserResult(error = UserError.UNKNOWN_ERROR)</span>
+<span class="nc" id="L56">        } catch (e: Exception) {</span>
+<span class="nc" id="L57">            userFailure(e)</span>
         }
     }
 
     override suspend fun unfollowCreator(creatorUserId: Long): UserResult {
-<span class="nc bnc" id="L72" title="All 2 branches missed.">        val token = tokenManager.getToken() ?: return UserResult(error = UserError.ACCESS_ERROR)</span>
-<span class="nc" id="L73">        return try {</span>
-<span class="nc" id="L74">            apiService.unfollowCreator(token = &quot;Bearer $token&quot;, userId = creatorUserId)</span>
-<span class="nc" id="L75">            UserResult(error = UserError.OK)</span>
-<span class="nc" id="L76">        } catch (e: HttpException) {</span>
-<span class="nc bnc" id="L77" title="All 3 branches missed.">            when (e.code()) {</span>
-<span class="nc" id="L78">                401, 403 -&gt; UserResult(error = UserError.ACCESS_ERROR)</span>
-<span class="nc" id="L79">                404 -&gt; UserResult(error = UserError.NOT_FOUND)</span>
-<span class="nc" id="L80">                else -&gt; UserResult(error = UserError.SERVER_ERROR)</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">        val token = tokenManager.getToken() ?: return UserResult(error = UserError.ACCESS_ERROR)</span>
+<span class="nc" id="L63">        return try {</span>
+<span class="nc" id="L64">            apiService.unfollowCreator(token = &quot;Bearer $token&quot;, userId = creatorUserId)</span>
+<span class="nc" id="L65">            UserResult(error = UserError.OK)</span>
+<span class="nc" id="L66">        } catch (e: HttpException) {</span>
+<span class="nc bnc" id="L67" title="All 3 branches missed.">            when (e.code()) {</span>
+<span class="nc" id="L68">                401, 403 -&gt; UserResult(error = UserError.ACCESS_ERROR)</span>
+<span class="nc" id="L69">                404 -&gt; UserResult(error = UserError.NOT_FOUND)</span>
+<span class="nc" id="L70">                else -&gt; UserResult(error = UserError.SERVER_ERROR)</span>
             }
-<span class="nc" id="L82">        } catch (e: IOException) {</span>
-<span class="nc" id="L83">            UserResult(error = UserError.UNKNOWN_ERROR)</span>
-<span class="nc" id="L84">        } catch (_: Exception) {</span>
-<span class="nc" id="L85">            UserResult(error = UserError.UNKNOWN_ERROR)</span>
+<span class="nc" id="L72">        } catch (e: IOException) {</span>
+<span class="nc" id="L73">            UserResult(error = UserError.UNKNOWN_ERROR)</span>
+<span class="nc" id="L74">        } catch (_: Exception) {</span>
+<span class="nc" id="L75">            UserResult(error = UserError.UNKNOWN_ERROR)</span>
         }
     }
+    // ЛР7: обработка ошибок вынесена из followCreator (CC 10 -&gt; 8).
+<span class="nc" id="L79">    private fun userFailure(e: Throwable): UserResult = when (e) {</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">        is HttpException -&gt; when (e.code()) {</span>
+<span class="nc bnc" id="L81" title="All 4 branches missed.">            401, 403 -&gt; UserResult(error = UserError.ACCESS_ERROR)</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">            404 -&gt; UserResult(error = UserError.NOT_FOUND)</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">            409 -&gt; UserResult(error = UserError.ALREADY_FOLLOWING)</span>
+<span class="nc bnc" id="L84" title="All 6 branches missed.">            in 400..499 -&gt; UserResult(error = UserError.UNKNOWN_ERROR)</span>
+<span class="nc" id="L85">            else -&gt; UserResult(error = UserError.SERVER_ERROR)</span>
+        }
+<span class="nc" id="L87">        else -&gt; UserResult(error = UserError.UNKNOWN_ERROR)</span>
+<span class="nc" id="L88">    }</span>
+
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

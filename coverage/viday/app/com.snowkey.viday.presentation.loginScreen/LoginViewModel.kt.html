@@ -119,237 +119,254 @@ import kotlinx.coroutines.launch
                 )
 <span class="pc bpc" id="L120" title="5 of 7 branches missed.">                when (response.error) {</span>
 <span class="nc" id="L121">                    AuthError.OK -&gt; onAuthenticated(response.userId)</span>
-                    AuthError.TWO_FACTOR_REQUIRED -&gt; {
-<span class="nc" id="L123">                        captchaId = null</span>
-<span class="nc" id="L124">                        _captchaAnswerField.value = &quot;&quot;</span>
-<span class="nc" id="L125">                        _twoFactorCodeField.value = &quot;&quot;</span>
-<span class="nc" id="L126">                        _uiState.value = LoginUiState.TwoFactorRequired(</span>
-<span class="nc bnc" id="L127" title="All 2 branches missed.">                            challengeId = response.challengeId.orEmpty(),</span>
-<span class="nc bnc" id="L128" title="All 2 branches missed.">                            channel = response.channel.orEmpty(),</span>
-<span class="nc bnc" id="L129" title="All 2 branches missed.">                            emailMasked = response.emailMasked.orEmpty(),</span>
-<span class="nc bnc" id="L130" title="All 2 branches missed.">                            resendAvailableInSeconds = response.resendAvailableInSeconds ?: 60,</span>
-<span class="nc bnc" id="L131" title="All 2 branches missed.">                            codeExpiresInSeconds = response.codeExpiresInSeconds ?: 300</span>
-                        )
-<span class="nc bnc" id="L133" title="All 2 branches missed.">                        startResendCountdown(response.resendAvailableInSeconds ?: 60)</span>
-                    }
-
-<span class="fc" id="L136">                    AuthError.CAPTCHA_REQUIRED -&gt; showCaptcha(</span>
-<span class="fc" id="L137">                        R.string.captcha_required,</span>
-<span class="fc" id="L138">                        response.attemptsRemaining,</span>
+<span class="nc" id="L122">                    AuthError.TWO_FACTOR_REQUIRED -&gt; enterTwoFactor(response)</span>
+<span class="fc" id="L123">                    AuthError.CAPTCHA_REQUIRED -&gt; showCaptcha(</span>
+<span class="fc" id="L124">                        R.string.captcha_required,</span>
+<span class="fc" id="L125">                        response.attemptsRemaining,</span>
                     )
-<span class="nc" id="L140">                    AuthError.PASSWORD_CHANGE_REQUIRED -&gt; _uiState.value =</span>
-<span class="nc" id="L141">                        LoginUiState.PasswordChangeRequired(</span>
-<span class="nc bnc" id="L142" title="All 2 branches missed.">                            token = response.passwordChangeToken.orEmpty()</span>
+<span class="nc" id="L127">                    AuthError.PASSWORD_CHANGE_REQUIRED -&gt; _uiState.value =</span>
+<span class="nc" id="L128">                        LoginUiState.PasswordChangeRequired(</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">                            token = response.passwordChangeToken.orEmpty()</span>
                         )
 
-<span class="nc" id="L145">                    AuthError.ACCOUNT_LOCKED -&gt; _uiState.value = LoginUiState.AccountLocked(</span>
-<span class="nc bnc" id="L146" title="All 2 branches missed.">                        lockedUntil = response.lockedUntil.orEmpty()</span>
+<span class="nc" id="L132">                    AuthError.ACCOUNT_LOCKED -&gt; _uiState.value = LoginUiState.AccountLocked(</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">                        lockedUntil = response.lockedUntil.orEmpty()</span>
                     )
 
                     AuthError.INVALID_CREDENTIALS -&gt; {
-<span class="fc" id="L150">                        _snackbarMessage.value = R.string.access_error</span>
-<span class="fc" id="L151">                        _uiState.value = LoginUiState.Idle</span>
+<span class="fc" id="L137">                        _snackbarMessage.value = R.string.access_error</span>
+<span class="fc" id="L138">                        _uiState.value = LoginUiState.Idle</span>
                     }
 
-<span class="nc" id="L154">                    else -&gt; _uiState.value = LoginUiState.Error(</span>
-<span class="nc" id="L155">                        messageResId = response.error.toErrorMessageId(),</span>
-<span class="nc" id="L156">                        onRepeat = { login() }</span>
+<span class="nc" id="L141">                    else -&gt; _uiState.value = LoginUiState.Error(</span>
+<span class="nc" id="L142">                        messageResId = response.error.toErrorMessageId(),</span>
+<span class="nc" id="L143">                        onRepeat = { login() }</span>
                     )
                 }
-<span class="nc" id="L159">            } catch (e: Exception) {</span>
-<span class="nc" id="L160">                _uiState.value = LoginUiState.Error(</span>
-<span class="nc" id="L161">                    messageResId = R.string.login_error,</span>
-<span class="nc" id="L162">                    onRepeat = { login() }</span>
+<span class="nc" id="L146">            } catch (e: Exception) {</span>
+<span class="nc" id="L147">                _uiState.value = LoginUiState.Error(</span>
+<span class="nc" id="L148">                    messageResId = R.string.login_error,</span>
+<span class="nc" id="L149">                    onRepeat = { login() }</span>
                 )
             }
-<span class="fc" id="L165">        }</span>
-<span class="fc" id="L166">    }</span>
+<span class="fc" id="L152">        }</span>
+<span class="fc" id="L153">    }</span>
 
     /** Запрашивает новую CAPTCHA (после 3 ошибок или по кнопке «Обновить»). */
     fun refreshCaptcha() {
-<span class="nc" id="L170">        viewModelScope.launch {</span>
-<span class="nc" id="L171">            showCaptcha(null)</span>
-<span class="nc" id="L172">        }</span>
-<span class="nc" id="L173">    }</span>
+<span class="nc" id="L157">        viewModelScope.launch {</span>
+<span class="nc" id="L158">            showCaptcha(null)</span>
+<span class="nc" id="L159">        }</span>
+<span class="nc" id="L160">    }</span>
 
     fun backToLogin() {
-<span class="nc" id="L176">        captchaId = null</span>
-<span class="nc" id="L177">        _captchaAnswerField.value = &quot;&quot;</span>
-<span class="nc" id="L178">        _twoFactorCodeField.value = &quot;&quot;</span>
-<span class="nc" id="L179">        stopResendCountdown()</span>
-<span class="nc" id="L180">        _uiState.value = LoginUiState.Idle</span>
-<span class="nc" id="L181">    }</span>
+<span class="nc" id="L163">        captchaId = null</span>
+<span class="nc" id="L164">        _captchaAnswerField.value = &quot;&quot;</span>
+<span class="nc" id="L165">        _twoFactorCodeField.value = &quot;&quot;</span>
+<span class="nc" id="L166">        stopResendCountdown()</span>
+<span class="nc" id="L167">        _uiState.value = LoginUiState.Idle</span>
+<span class="nc" id="L168">    }</span>
 
     fun verifyTwoFactor(challengeId: String) {
-<span class="nc bnc" id="L184" title="All 2 branches missed.">        val current = _uiState.value as? LoginUiState.TwoFactorRequired</span>
-<span class="nc" id="L185">        viewModelScope.launch {</span>
-<span class="nc" id="L186">            _uiState.value = LoginUiState.Loading</span>
-<span class="nc" id="L187">            try {</span>
-<span class="nc" id="L188">                val response = verifyTwoFactorUseCase(challengeId, _twoFactorCodeField.value.trim())</span>
-<span class="nc bnc" id="L189" title="All 5 branches missed.">                when (response.error) {</span>
-<span class="nc" id="L190">                    AuthError.OK -&gt; onAuthenticated(response.userId)</span>
-<span class="nc" id="L191">                    AuthError.PASSWORD_CHANGE_REQUIRED -&gt; _uiState.value =</span>
-<span class="nc" id="L192">                        LoginUiState.PasswordChangeRequired(</span>
-<span class="nc bnc" id="L193" title="All 2 branches missed.">                            token = response.passwordChangeToken.orEmpty()</span>
-                        )
-
-                    AuthError.INVALID_CREDENTIALS -&gt; {
-<span class="nc" id="L197">                        _snackbarMessage.value = R.string.invalid_code</span>
-<span class="nc bnc" id="L198" title="All 2 branches missed.">                        _uiState.value = current ?: LoginUiState.Idle</span>
-                    }
-
-                    AuthError.CHALLENGE_EXPIRED -&gt; {
-<span class="nc" id="L202">                        _snackbarMessage.value = R.string.code_expired</span>
-<span class="nc" id="L203">                        stopResendCountdown()</span>
-<span class="nc" id="L204">                        _uiState.value = LoginUiState.Idle</span>
-                    }
-
-                    else -&gt; {
-<span class="nc" id="L208">                        _snackbarMessage.value = response.error.toErrorMessageId()</span>
-<span class="nc bnc" id="L209" title="All 2 branches missed.">                        _uiState.value = current ?: LoginUiState.Idle</span>
-                    }
-                }
-<span class="nc" id="L212">            } catch (e: Exception) {</span>
-<span class="nc" id="L213">                _snackbarMessage.value = R.string.login_error</span>
-<span class="nc bnc" id="L214" title="All 2 branches missed.">                _uiState.value = current ?: LoginUiState.Idle</span>
+<span class="nc bnc" id="L171" title="All 2 branches missed.">        val current = _uiState.value as? LoginUiState.TwoFactorRequired</span>
+<span class="nc" id="L172">        viewModelScope.launch {</span>
+<span class="nc" id="L173">            _uiState.value = LoginUiState.Loading</span>
+<span class="nc" id="L174">            try {</span>
+<span class="nc" id="L175">                val response = verifyTwoFactorUseCase(challengeId, _twoFactorCodeField.value.trim())</span>
+<span class="nc" id="L176">                handleVerifyResponse(response, current)</span>
+<span class="nc" id="L177">            } catch (e: Exception) {</span>
+<span class="nc" id="L178">                _snackbarMessage.value = R.string.login_error</span>
+<span class="nc bnc" id="L179" title="All 2 branches missed.">                _uiState.value = current ?: LoginUiState.Idle</span>
             }
-<span class="nc" id="L216">        }</span>
-<span class="nc" id="L217">    }</span>
+<span class="nc" id="L181">        }</span>
+<span class="nc" id="L182">    }</span>
+
+    // ЛР7: ветка 2FA и разбор ответа verify вынесены (было CC 12 и 10).
+    private fun enterTwoFactor(response: com.snowkey.viday.model.AuthResult) {
+<span class="nc" id="L186">        captchaId = null</span>
+<span class="nc" id="L187">        _captchaAnswerField.value = &quot;&quot;</span>
+<span class="nc" id="L188">        _twoFactorCodeField.value = &quot;&quot;</span>
+<span class="nc bnc" id="L189" title="All 2 branches missed.">        val seconds = response.resendAvailableInSeconds ?: 60</span>
+<span class="nc" id="L190">        _uiState.value = LoginUiState.TwoFactorRequired(</span>
+<span class="nc bnc" id="L191" title="All 2 branches missed.">            challengeId = response.challengeId.orEmpty(),</span>
+<span class="nc bnc" id="L192" title="All 2 branches missed.">            channel = response.channel.orEmpty(),</span>
+<span class="nc bnc" id="L193" title="All 2 branches missed.">            emailMasked = response.emailMasked.orEmpty(),</span>
+<span class="nc" id="L194">            resendAvailableInSeconds = seconds,</span>
+<span class="nc bnc" id="L195" title="All 2 branches missed.">            codeExpiresInSeconds = response.codeExpiresInSeconds ?: 300</span>
+        )
+<span class="nc" id="L197">        startResendCountdown(seconds)</span>
+<span class="nc" id="L198">    }</span>
+
+    private fun handleVerifyResponse(
+        response: com.snowkey.viday.model.AuthResult,
+        current: LoginUiState.TwoFactorRequired?,
+    ) {
+<span class="nc bnc" id="L204" title="All 5 branches missed.">        when (response.error) {</span>
+<span class="nc" id="L205">            AuthError.OK -&gt; onAuthenticated(response.userId)</span>
+<span class="nc" id="L206">            AuthError.PASSWORD_CHANGE_REQUIRED -&gt; _uiState.value =</span>
+<span class="nc bnc" id="L207" title="All 2 branches missed.">                LoginUiState.PasswordChangeRequired(token = response.passwordChangeToken.orEmpty())</span>
+            AuthError.INVALID_CREDENTIALS -&gt; {
+<span class="nc" id="L209">                _snackbarMessage.value = R.string.invalid_code</span>
+<span class="nc bnc" id="L210" title="All 2 branches missed.">                _uiState.value = current ?: LoginUiState.Idle</span>
+            }
+            AuthError.CHALLENGE_EXPIRED -&gt; {
+<span class="nc" id="L213">                _snackbarMessage.value = R.string.code_expired</span>
+<span class="nc" id="L214">                stopResendCountdown()</span>
+<span class="nc" id="L215">                _uiState.value = LoginUiState.Idle</span>
+            }
+            else -&gt; {
+<span class="nc" id="L218">                _snackbarMessage.value = response.error.toErrorMessageId()</span>
+<span class="nc bnc" id="L219" title="All 2 branches missed.">                _uiState.value = current ?: LoginUiState.Idle</span>
+            }
+        }
+<span class="nc" id="L222">    }</span>
 
     fun resendTwoFactor(challengeId: String) {
-<span class="nc bnc" id="L220" title="All 2 branches missed.">        if (_resendSeconds.value &gt; 0) return</span>
-<span class="nc bnc" id="L221" title="All 2 branches missed.">        val current = _uiState.value as? LoginUiState.TwoFactorRequired</span>
-<span class="nc" id="L222">        viewModelScope.launch {</span>
-<span class="nc" id="L223">            try {</span>
-<span class="nc" id="L224">                val response = resendTwoFactorUseCase(challengeId)</span>
-<span class="nc bnc" id="L225" title="All 4 branches missed.">                when (response.error) {</span>
-                    AuthError.OK -&gt; {
-<span class="nc" id="L227">                        _snackbarMessage.value = R.string.code_resent</span>
-<span class="nc bnc" id="L228" title="All 2 branches missed.">                        val seconds = response.resendAvailableInSeconds ?: 60</span>
-<span class="nc bnc" id="L229" title="All 2 branches missed.">                        if (current != null) {</span>
-<span class="nc" id="L230">                            _uiState.value = current.copy(</span>
-<span class="nc" id="L231">                                resendAvailableInSeconds = seconds,</span>
-<span class="nc bnc" id="L232" title="All 2 branches missed.">                                codeExpiresInSeconds = response.codeExpiresInSeconds</span>
-<span class="nc" id="L233">                                    ?: current.codeExpiresInSeconds</span>
-                            )
-                        }
-<span class="nc" id="L236">                        startResendCountdown(seconds)</span>
-                    }
-
-                    AuthError.RESEND_TOO_SOON -&gt; {
-<span class="nc" id="L240">                        _snackbarMessage.value = R.string.resend_too_soon</span>
-<span class="nc bnc" id="L241" title="All 2 branches missed.">                        startResendCountdown(response.retryAfterSeconds ?: 60)</span>
-                    }
-
-                    AuthError.EMAIL_DELIVERY_FAILED -&gt; {
-<span class="nc" id="L245">                        _snackbarMessage.value = R.string.email_delivery_error</span>
-<span class="nc bnc" id="L246" title="All 2 branches missed.">                        _uiState.value = current ?: LoginUiState.Idle</span>
-                    }
-
-                    else -&gt; {
-<span class="nc" id="L250">                        _snackbarMessage.value = response.error.toErrorMessageId()</span>
-<span class="nc bnc" id="L251" title="All 2 branches missed.">                        _uiState.value = current ?: LoginUiState.Idle</span>
-                    }
-                }
-<span class="nc" id="L254">            } catch (e: Exception) {</span>
-<span class="nc" id="L255">                _snackbarMessage.value = R.string.network_error</span>
-<span class="nc bnc" id="L256" title="All 2 branches missed.">                _uiState.value = current ?: LoginUiState.Idle</span>
+<span class="nc bnc" id="L225" title="All 2 branches missed.">        if (_resendSeconds.value &gt; 0) return</span>
+<span class="nc bnc" id="L226" title="All 2 branches missed.">        val current = _uiState.value as? LoginUiState.TwoFactorRequired</span>
+<span class="nc" id="L227">        viewModelScope.launch {</span>
+<span class="nc" id="L228">            try {</span>
+<span class="nc" id="L229">                val response = resendTwoFactorUseCase(challengeId)</span>
+<span class="nc" id="L230">                handleResendResponse(response, current)</span>
+<span class="nc" id="L231">            } catch (e: Exception) {</span>
+<span class="nc" id="L232">                _snackbarMessage.value = R.string.network_error</span>
+<span class="nc bnc" id="L233" title="All 2 branches missed.">                _uiState.value = current ?: LoginUiState.Idle</span>
             }
-<span class="nc" id="L258">        }</span>
-<span class="nc" id="L259">    }</span>
+<span class="nc" id="L235">        }</span>
+<span class="nc" id="L236">    }</span>
 
     fun changePassword(token: String, newPassword: String) {
-<span class="nc" id="L262">        viewModelScope.launch {</span>
-<span class="nc" id="L263">            _uiState.value = LoginUiState.Loading</span>
-<span class="nc" id="L264">            try {</span>
-<span class="nc" id="L265">                val success = changePasswordUseCase(token, newPassword)</span>
-<span class="nc bnc" id="L266" title="All 2 branches missed.">                if (success) {</span>
-<span class="nc" id="L267">                    _uiState.value = LoginUiState.Idle</span>
+<span class="nc" id="L239">        viewModelScope.launch {</span>
+<span class="nc" id="L240">            _uiState.value = LoginUiState.Loading</span>
+<span class="nc" id="L241">            try {</span>
+<span class="nc" id="L242">                val success = changePasswordUseCase(token, newPassword)</span>
+<span class="nc bnc" id="L243" title="All 2 branches missed.">                if (success) {</span>
+<span class="nc" id="L244">                    _uiState.value = LoginUiState.Idle</span>
                 } else {
-<span class="nc" id="L269">                    _uiState.value = LoginUiState.Error(</span>
-<span class="nc" id="L270">                        messageResId = R.string.login_error,</span>
-<span class="nc" id="L271">                        onRepeat = { }</span>
+<span class="nc" id="L246">                    _uiState.value = LoginUiState.Error(</span>
+<span class="nc" id="L247">                        messageResId = R.string.login_error,</span>
+<span class="nc" id="L248">                        onRepeat = { }</span>
                     )
                 }
-<span class="nc" id="L274">            } catch (e: Exception) {</span>
-<span class="nc" id="L275">                _uiState.value = LoginUiState.Error(</span>
-<span class="nc" id="L276">                    messageResId = R.string.login_error,</span>
-<span class="nc" id="L277">                    onRepeat = { }</span>
+<span class="nc" id="L251">            } catch (e: Exception) {</span>
+<span class="nc" id="L252">                _uiState.value = LoginUiState.Error(</span>
+<span class="nc" id="L253">                    messageResId = R.string.login_error,</span>
+<span class="nc" id="L254">                    onRepeat = { }</span>
                 )
             }
-<span class="nc" id="L280">        }</span>
-<span class="nc" id="L281">    }</span>
+<span class="nc" id="L257">        }</span>
+<span class="nc" id="L258">    }</span>
 
-<span class="nc" id="L283">    suspend fun loginBackground(login: String, password: String): Long? {</span>
-<span class="nc" id="L284">        Log.d(&quot;AUTH&quot;, &quot;login background&quot;)</span>
-<span class="nc" id="L285">        return try {</span>
-<span class="nc" id="L286">            val response = loginUseCase(</span>
-<span class="nc" id="L287">                username = login,</span>
-<span class="nc" id="L288">                password = password</span>
+<span class="nc" id="L260">    suspend fun loginBackground(login: String, password: String): Long? {</span>
+<span class="nc" id="L261">        Log.d(&quot;AUTH&quot;, &quot;login background&quot;)</span>
+<span class="nc" id="L262">        return try {</span>
+<span class="nc" id="L263">            val response = loginUseCase(</span>
+<span class="nc" id="L264">                username = login,</span>
+<span class="nc" id="L265">                password = password</span>
             )
-<span class="nc bnc" id="L290" title="All 2 branches missed.">            if (response.error == AuthError.OK) response.userId else null</span>
-<span class="nc" id="L291">        } catch (e: Exception) {</span>
-<span class="nc" id="L292">            null</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">            if (response.error == AuthError.OK) response.userId else null</span>
+<span class="nc" id="L268">        } catch (e: Exception) {</span>
+<span class="nc" id="L269">            null</span>
         }
     }
 
-<span class="pc" id="L296">    private suspend fun showCaptcha(</span>
-<span class="nc" id="L297">        messageResId: Int? = null,</span>
-<span class="nc" id="L298">        attemptsRemaining: Int? = null,</span>
+<span class="pc" id="L273">    private suspend fun showCaptcha(</span>
+<span class="nc" id="L274">        messageResId: Int? = null,</span>
+<span class="nc" id="L275">        attemptsRemaining: Int? = null,</span>
     ) {
-<span class="fc" id="L300">        _uiState.value = LoginUiState.Loading</span>
-<span class="fc" id="L301">        val result = getCaptchaUseCase(_usernameField.value.trim())</span>
-<span class="fc" id="L302">        _captchaAnswerField.value = &quot;&quot;</span>
-<span class="fc" id="L303">        val captchaIdValue = result.captchaId</span>
-<span class="fc" id="L304">        val imageBase64 = result.imageBase64</span>
-<span class="pc bpc" id="L305" title="3 of 6 branches missed.">        if (result.error == AuthError.OK &amp;&amp; captchaIdValue != null &amp;&amp; imageBase64 != null) {</span>
-<span class="fc" id="L306">            captchaId = captchaIdValue</span>
-<span class="fc" id="L307">            _uiState.value = LoginUiState.CaptchaRequired(</span>
-<span class="fc" id="L308">                captchaId = captchaIdValue,</span>
-<span class="fc" id="L309">                imageBase64 = imageBase64,</span>
-<span class="fc" id="L310">                messageResId = messageResId,</span>
+<span class="fc" id="L277">        _uiState.value = LoginUiState.Loading</span>
+<span class="fc" id="L278">        val result = getCaptchaUseCase(_usernameField.value.trim())</span>
+<span class="fc" id="L279">        _captchaAnswerField.value = &quot;&quot;</span>
+<span class="fc" id="L280">        val captchaIdValue = result.captchaId</span>
+<span class="fc" id="L281">        val imageBase64 = result.imageBase64</span>
+<span class="pc bpc" id="L282" title="3 of 6 branches missed.">        if (result.error == AuthError.OK &amp;&amp; captchaIdValue != null &amp;&amp; imageBase64 != null) {</span>
+<span class="fc" id="L283">            captchaId = captchaIdValue</span>
+<span class="fc" id="L284">            _uiState.value = LoginUiState.CaptchaRequired(</span>
+<span class="fc" id="L285">                captchaId = captchaIdValue,</span>
+<span class="fc" id="L286">                imageBase64 = imageBase64,</span>
+<span class="fc" id="L287">                messageResId = messageResId,</span>
                 // GET /api/auth/captcha не возвращает счётчик — берём его из
                 // ответа login/2fa, который и вызвал требование капчи.
-<span class="pc bpc" id="L313" title="1 of 2 branches missed.">                attemptsRemaining = attemptsRemaining ?: result.attemptsRemaining</span>
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">                attemptsRemaining = attemptsRemaining ?: result.attemptsRemaining</span>
             )
         } else {
-<span class="nc" id="L316">            captchaId = null</span>
-<span class="nc" id="L317">            _uiState.value = LoginUiState.Error(</span>
-<span class="nc" id="L318">                messageResId = result.error.toErrorMessageId(),</span>
-<span class="nc" id="L319">                onRepeat = { refreshCaptcha() }</span>
+<span class="nc" id="L293">            captchaId = null</span>
+<span class="nc" id="L294">            _uiState.value = LoginUiState.Error(</span>
+<span class="nc" id="L295">                messageResId = result.error.toErrorMessageId(),</span>
+<span class="nc" id="L296">                onRepeat = { refreshCaptcha() }</span>
             )
         }
-<span class="fc" id="L322">    }</span>
+<span class="fc" id="L299">    }</span>
 
     private fun onAuthenticated(userId: Long?) {
-<span class="nc" id="L325">        val authData = AuthData(</span>
-<span class="nc" id="L326">            login = _usernameField.value.trim(),</span>
+<span class="nc" id="L302">        val authData = AuthData(</span>
+<span class="nc" id="L303">            login = _usernameField.value.trim(),</span>
             // Пароль не храним: при 2FA каждый вход всё равно требует код из письма.
-<span class="nc" id="L328">            password = &quot;&quot;</span>
+<span class="nc" id="L305">            password = &quot;&quot;</span>
         )
-<span class="nc" id="L330">        viewModelScope.launch { prefsDataSource.setAuthData(authData) }</span>
-<span class="nc" id="L331">        stopResendCountdown()</span>
-<span class="nc" id="L332">        captchaId = null</span>
-<span class="nc" id="L333">        _captchaAnswerField.value = &quot;&quot;</span>
-<span class="nc bnc" id="L334" title="All 2 branches missed.">        _uiState.value = LoginUiState.Success(userId ?: 0L)</span>
-<span class="nc" id="L335">    }</span>
+<span class="nc" id="L307">        viewModelScope.launch { prefsDataSource.setAuthData(authData) }</span>
+<span class="nc" id="L308">        stopResendCountdown()</span>
+<span class="nc" id="L309">        captchaId = null</span>
+<span class="nc" id="L310">        _captchaAnswerField.value = &quot;&quot;</span>
+<span class="nc bnc" id="L311" title="All 2 branches missed.">        _uiState.value = LoginUiState.Success(userId ?: 0L)</span>
+<span class="nc" id="L312">    }</span>
+
+    // ЛР7: успешный resend вынесен в отдельный helper (CC handleResendResponse 11 -&gt; 6).
+    private fun applyResendOk(
+        response: com.snowkey.viday.model.AuthResult,
+        current: LoginUiState.TwoFactorRequired?,
+    ) {
+
+<span class="nc" id="L320">                _snackbarMessage.value = R.string.code_resent</span>
+<span class="nc bnc" id="L321" title="All 2 branches missed.">                val seconds = response.resendAvailableInSeconds ?: 60</span>
+<span class="nc bnc" id="L322" title="All 2 branches missed.">                if (current != null) {</span>
+<span class="nc" id="L323">                    _uiState.value = current.copy(</span>
+<span class="nc" id="L324">                        resendAvailableInSeconds = seconds,</span>
+<span class="nc bnc" id="L325" title="All 2 branches missed.">                        codeExpiresInSeconds = response.codeExpiresInSeconds</span>
+<span class="nc" id="L326">                            ?: current.codeExpiresInSeconds</span>
+                    )
+                }
+<span class="nc" id="L329">                startResendCountdown(seconds)</span>
+<span class="nc" id="L330">                }</span>
+
+    // ЛР7: разбор ответа resend вынесен из resendTwoFactor (было CC 14).
+    private fun handleResendResponse(
+        response: com.snowkey.viday.model.AuthResult,
+        current: LoginUiState.TwoFactorRequired?,
+    ) {
+<span class="nc bnc" id="L337" title="All 4 branches missed.">        when (response.error) {</span>
+<span class="nc" id="L338">            AuthError.OK -&gt; applyResendOk(response, current)</span>
+            AuthError.RESEND_TOO_SOON -&gt; {
+<span class="nc" id="L340">                _snackbarMessage.value = R.string.resend_too_soon</span>
+<span class="nc bnc" id="L341" title="All 2 branches missed.">                startResendCountdown(response.retryAfterSeconds ?: 60)</span>
+            }
+            AuthError.EMAIL_DELIVERY_FAILED -&gt; {
+<span class="nc" id="L344">                _snackbarMessage.value = R.string.email_delivery_error</span>
+<span class="nc bnc" id="L345" title="All 2 branches missed.">                _uiState.value = current ?: LoginUiState.Idle</span>
+            }
+            else -&gt; {
+<span class="nc" id="L348">                _snackbarMessage.value = response.error.toErrorMessageId()</span>
+<span class="nc bnc" id="L349" title="All 2 branches missed.">                _uiState.value = current ?: LoginUiState.Idle</span>
+            }
+        }
+<span class="nc" id="L352">    }</span>
 
     private fun startResendCountdown(seconds: Int) {
-<span class="nc bnc" id="L338" title="All 2 branches missed.">        resendJob?.cancel()</span>
-<span class="nc" id="L339">        _resendSeconds.value = seconds.coerceAtLeast(0)</span>
-<span class="nc bnc" id="L340" title="All 2 branches missed.">        if (seconds &lt;= 0) return</span>
-<span class="nc" id="L341">        resendJob = viewModelScope.launch {</span>
-<span class="nc bnc" id="L342" title="All 2 branches missed.">            while (_resendSeconds.value &gt; 0) {</span>
-<span class="nc" id="L343">                delay(1_000)</span>
-<span class="nc" id="L344">                _resendSeconds.value -= 1</span>
+<span class="nc bnc" id="L355" title="All 2 branches missed.">        resendJob?.cancel()</span>
+<span class="nc" id="L356">        _resendSeconds.value = seconds.coerceAtLeast(0)</span>
+<span class="nc bnc" id="L357" title="All 2 branches missed.">        if (seconds &lt;= 0) return</span>
+<span class="nc" id="L358">        resendJob = viewModelScope.launch {</span>
+<span class="nc bnc" id="L359" title="All 2 branches missed.">            while (_resendSeconds.value &gt; 0) {</span>
+<span class="nc" id="L360">                delay(1_000)</span>
+<span class="nc" id="L361">                _resendSeconds.value -= 1</span>
             }
-<span class="nc" id="L346">        }</span>
-<span class="nc" id="L347">    }</span>
+<span class="nc" id="L363">        }</span>
+<span class="nc" id="L364">    }</span>
 
     private fun stopResendCountdown() {
-<span class="nc bnc" id="L350" title="All 2 branches missed.">        resendJob?.cancel()</span>
-<span class="nc" id="L351">        resendJob = null</span>
-<span class="nc" id="L352">        _resendSeconds.value = 0</span>
-<span class="nc" id="L353">    }</span>
+<span class="nc bnc" id="L367" title="All 2 branches missed.">        resendJob?.cancel()</span>
+<span class="nc" id="L368">        resendJob = null</span>
+<span class="nc" id="L369">        _resendSeconds.value = 0</span>
+<span class="nc" id="L370">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

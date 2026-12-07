@@ -1,0 +1,1 @@
+{"uuid":"3ac16634-baec-4693-a232-709e75733efd","name":"UserDeleteIT","children":["0ec86adb-34b1-4c38-81b6-19854e271814"],"befores":[],"afters":[{"name":"closePool","status":"passed","stage":"finished","steps":[],"attachments":[],"parameters":[],"start":1796683327246,"stop":1796683327247}],"start":1796683327190,"stop":1796683327248}

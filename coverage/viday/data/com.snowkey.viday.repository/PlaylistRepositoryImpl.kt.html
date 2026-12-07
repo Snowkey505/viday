@@ -162,18 +162,8 @@ import java.io.IOException
 <span class="nc" id="L162">                request = AddContentToPlaylistRequest(contentId, position)</span>
             )
 <span class="nc" id="L164">            PlaylistResult(error = PlaylistError.OK)</span>
-<span class="nc" id="L165">        } catch (e: HttpException) {</span>
-<span class="nc bnc" id="L166" title="All 5 branches missed.">            when (e.code()) {</span>
-<span class="nc" id="L167">                401 -&gt; PlaylistResult(error = PlaylistError.ACCESS_ERROR)</span>
-<span class="nc" id="L168">                403 -&gt; PlaylistResult(error = PlaylistError.FORBIDDEN)</span>
-<span class="nc" id="L169">                404 -&gt; PlaylistResult(error = PlaylistError.NOT_FOUND)</span>
-<span class="nc" id="L170">                409 -&gt; PlaylistResult(error = PlaylistError.CONTENT_ALREADY_EXISTS)</span>
-<span class="nc" id="L171">                else -&gt; PlaylistResult(error = PlaylistError.SERVER_ERROR)</span>
-            }
-<span class="nc" id="L173">        } catch (e: IOException) {</span>
-<span class="nc" id="L174">            PlaylistResult(error = PlaylistError.NETWORK_ERROR)</span>
-<span class="nc" id="L175">        } catch (e: Exception) {</span>
-<span class="nc" id="L176">            PlaylistResult(error = PlaylistError.UNKNOWN_ERROR)</span>
+<span class="nc" id="L165">        } catch (e: Exception) {</span>
+<span class="nc" id="L166">            playlistFailure(e)</span>
         }
     }
 
@@ -181,82 +171,95 @@ import java.io.IOException
         playlistId: Long,
         contentId: Long
     ): PlaylistResult {
-<span class="nc" id="L184">        val token = tokenManager.getToken()</span>
-<span class="nc bnc" id="L185" title="All 2 branches missed.">        if (token == null) {</span>
-<span class="nc" id="L186">            return PlaylistResult(error = PlaylistError.ACCESS_ERROR)</span>
+<span class="nc" id="L174">        val token = tokenManager.getToken()</span>
+<span class="nc bnc" id="L175" title="All 2 branches missed.">        if (token == null) {</span>
+<span class="nc" id="L176">            return PlaylistResult(error = PlaylistError.ACCESS_ERROR)</span>
         }
 
-<span class="nc" id="L189">        return try {</span>
-<span class="nc" id="L190">            apiService.removeContentFromPlaylist(</span>
-<span class="nc" id="L191">                playlistId = playlistId,</span>
-<span class="nc" id="L192">                contentId = contentId,</span>
-<span class="nc" id="L193">                token = &quot;Bearer $token&quot;</span>
+<span class="nc" id="L179">        return try {</span>
+<span class="nc" id="L180">            apiService.removeContentFromPlaylist(</span>
+<span class="nc" id="L181">                playlistId = playlistId,</span>
+<span class="nc" id="L182">                contentId = contentId,</span>
+<span class="nc" id="L183">                token = &quot;Bearer $token&quot;</span>
             )
-<span class="nc" id="L195">            PlaylistResult(error = PlaylistError.OK)</span>
-<span class="nc" id="L196">        } catch (e: HttpException) {</span>
-<span class="nc bnc" id="L197" title="All 4 branches missed.">            when (e.code()) {</span>
-<span class="nc" id="L198">                401 -&gt; PlaylistResult(error = PlaylistError.ACCESS_ERROR)</span>
-<span class="nc" id="L199">                403 -&gt; PlaylistResult(error = PlaylistError.FORBIDDEN)</span>
-<span class="nc" id="L200">                404 -&gt; PlaylistResult(error = PlaylistError.NOT_FOUND)</span>
-<span class="nc" id="L201">                else -&gt; PlaylistResult(error = PlaylistError.SERVER_ERROR)</span>
+<span class="nc" id="L185">            PlaylistResult(error = PlaylistError.OK)</span>
+<span class="nc" id="L186">        } catch (e: HttpException) {</span>
+<span class="nc bnc" id="L187" title="All 4 branches missed.">            when (e.code()) {</span>
+<span class="nc" id="L188">                401 -&gt; PlaylistResult(error = PlaylistError.ACCESS_ERROR)</span>
+<span class="nc" id="L189">                403 -&gt; PlaylistResult(error = PlaylistError.FORBIDDEN)</span>
+<span class="nc" id="L190">                404 -&gt; PlaylistResult(error = PlaylistError.NOT_FOUND)</span>
+<span class="nc" id="L191">                else -&gt; PlaylistResult(error = PlaylistError.SERVER_ERROR)</span>
             }
-<span class="nc" id="L203">        } catch (e: IOException) {</span>
-<span class="nc" id="L204">            PlaylistResult(error = PlaylistError.NETWORK_ERROR)</span>
-<span class="nc" id="L205">        } catch (e: Exception) {</span>
-<span class="nc" id="L206">            PlaylistResult(error = PlaylistError.UNKNOWN_ERROR)</span>
-        }
-    }
-
-<span class="nc" id="L210">    override suspend fun getPlaylists(): PlaylistResult {</span>
-<span class="nc" id="L211">        val token = tokenManager.getToken()</span>
-<span class="nc" id="L212">        return try {</span>
-<span class="nc" id="L213">            val response = apiService.getPlaylists(</span>
-<span class="nc bnc" id="L214" title="All 2 branches missed.">                authorization = token?.let { &quot;Bearer $it&quot; }</span>
-            )
-<span class="nc" id="L216">            val playlists = response.items.map { it.toPlaylist() }</span>
-<span class="nc" id="L217">            PlaylistResult(error = PlaylistError.OK, playlists = playlists)</span>
-<span class="nc" id="L218">        } catch (e: HttpException) {</span>
-<span class="nc bnc" id="L219" title="All 3 branches missed.">            when (e.code()) {</span>
-<span class="nc" id="L220">                401 -&gt; PlaylistResult(error = PlaylistError.ACCESS_ERROR)</span>
-<span class="nc" id="L221">                403 -&gt; PlaylistResult(error = PlaylistError.FORBIDDEN)</span>
-<span class="nc" id="L222">                else -&gt; PlaylistResult(error = PlaylistError.SERVER_ERROR)</span>
-            }
-<span class="nc" id="L224">        } catch (e: IOException) {</span>
-<span class="nc" id="L225">            PlaylistResult(error = PlaylistError.NETWORK_ERROR)</span>
-<span class="nc" id="L226">        } catch (e: Exception) {</span>
-<span class="nc" id="L227">            PlaylistResult(error = PlaylistError.UNKNOWN_ERROR)</span>
+<span class="nc" id="L193">        } catch (e: IOException) {</span>
+<span class="nc" id="L194">            PlaylistResult(error = PlaylistError.NETWORK_ERROR)</span>
+<span class="nc" id="L195">        } catch (e: Exception) {</span>
+<span class="nc" id="L196">            PlaylistResult(error = PlaylistError.UNKNOWN_ERROR)</span>
         }
     }
 
-<span class="nc" id="L231">    override suspend fun getAvailablePlaylists(): PlaylistResult {</span>
-<span class="nc" id="L232">        val token = tokenManager.getToken()</span>
-<span class="nc" id="L233">        return try {</span>
-<span class="nc" id="L234">            val response = apiService.getAvailablePlaylists(</span>
-<span class="nc bnc" id="L235" title="All 2 branches missed.">                authorization = token?.let { &quot;Bearer $it&quot; }</span>
+<span class="nc" id="L200">    override suspend fun getPlaylists(): PlaylistResult {</span>
+<span class="nc" id="L201">        val token = tokenManager.getToken()</span>
+<span class="nc" id="L202">        return try {</span>
+<span class="nc" id="L203">            val response = apiService.getPlaylists(</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">                authorization = token?.let { &quot;Bearer $it&quot; }</span>
             )
-<span class="nc" id="L237">            val playlists = response.map { it.toPlaylist() }</span>
-<span class="nc" id="L238">            PlaylistResult(error = PlaylistError.OK, playlists = playlists)</span>
-<span class="nc" id="L239">        } catch (e: HttpException) {</span>
-<span class="nc bnc" id="L240" title="All 4 branches missed.">            when (e.code()) {</span>
-<span class="nc" id="L241">                401 -&gt; PlaylistResult(error = PlaylistError.ACCESS_ERROR)</span>
-<span class="nc" id="L242">                403 -&gt; PlaylistResult(error = PlaylistError.FORBIDDEN)</span>
-<span class="nc" id="L243">                404 -&gt; PlaylistResult(error = PlaylistError.OK, playlists = emptyList())</span>
-<span class="nc" id="L244">                else -&gt; PlaylistResult(error = PlaylistError.SERVER_ERROR)</span>
+<span class="nc" id="L206">            val playlists = response.items.map { it.toPlaylist() }</span>
+<span class="nc" id="L207">            PlaylistResult(error = PlaylistError.OK, playlists = playlists)</span>
+<span class="nc" id="L208">        } catch (e: HttpException) {</span>
+<span class="nc bnc" id="L209" title="All 3 branches missed.">            when (e.code()) {</span>
+<span class="nc" id="L210">                401 -&gt; PlaylistResult(error = PlaylistError.ACCESS_ERROR)</span>
+<span class="nc" id="L211">                403 -&gt; PlaylistResult(error = PlaylistError.FORBIDDEN)</span>
+<span class="nc" id="L212">                else -&gt; PlaylistResult(error = PlaylistError.SERVER_ERROR)</span>
             }
-<span class="nc" id="L246">        } catch (e: IOException) {</span>
-<span class="nc" id="L247">            PlaylistResult(error = PlaylistError.NETWORK_ERROR)</span>
-<span class="nc" id="L248">        } catch (e: Exception) {</span>
-<span class="nc" id="L249">            PlaylistResult(error = PlaylistError.UNKNOWN_ERROR)</span>
+<span class="nc" id="L214">        } catch (e: IOException) {</span>
+<span class="nc" id="L215">            PlaylistResult(error = PlaylistError.NETWORK_ERROR)</span>
+<span class="nc" id="L216">        } catch (e: Exception) {</span>
+<span class="nc" id="L217">            PlaylistResult(error = PlaylistError.UNKNOWN_ERROR)</span>
+        }
+    }
+
+<span class="nc" id="L221">    override suspend fun getAvailablePlaylists(): PlaylistResult {</span>
+<span class="nc" id="L222">        val token = tokenManager.getToken()</span>
+<span class="nc" id="L223">        return try {</span>
+<span class="nc" id="L224">            val response = apiService.getAvailablePlaylists(</span>
+<span class="nc bnc" id="L225" title="All 2 branches missed.">                authorization = token?.let { &quot;Bearer $it&quot; }</span>
+            )
+<span class="nc" id="L227">            val playlists = response.map { it.toPlaylist() }</span>
+<span class="nc" id="L228">            PlaylistResult(error = PlaylistError.OK, playlists = playlists)</span>
+<span class="nc" id="L229">        } catch (e: HttpException) {</span>
+<span class="nc bnc" id="L230" title="All 4 branches missed.">            when (e.code()) {</span>
+<span class="nc" id="L231">                401 -&gt; PlaylistResult(error = PlaylistError.ACCESS_ERROR)</span>
+<span class="nc" id="L232">                403 -&gt; PlaylistResult(error = PlaylistError.FORBIDDEN)</span>
+<span class="nc" id="L233">                404 -&gt; PlaylistResult(error = PlaylistError.OK, playlists = emptyList())</span>
+<span class="nc" id="L234">                else -&gt; PlaylistResult(error = PlaylistError.SERVER_ERROR)</span>
+            }
+<span class="nc" id="L236">        } catch (e: IOException) {</span>
+<span class="nc" id="L237">            PlaylistResult(error = PlaylistError.NETWORK_ERROR)</span>
+<span class="nc" id="L238">        } catch (e: Exception) {</span>
+<span class="nc" id="L239">            PlaylistResult(error = PlaylistError.UNKNOWN_ERROR)</span>
         }
     }
 
     private fun PlaylistResponse.toPlaylist(): Playlist {
-<span class="nc" id="L254">        return Playlist(</span>
-<span class="nc" id="L255">            id = id,</span>
-<span class="nc" id="L256">            name = name,</span>
-<span class="nc" id="L257">            accessType = accessType,</span>
-<span class="nc" id="L258">            ownerId = ownerId</span>
+<span class="nc" id="L244">        return Playlist(</span>
+<span class="nc" id="L245">            id = id,</span>
+<span class="nc" id="L246">            name = name,</span>
+<span class="nc" id="L247">            accessType = accessType,</span>
+<span class="nc" id="L248">            ownerId = ownerId</span>
         )
     }
+    // ЛР7: обработка ошибок вынесена из addContentToPlaylist (CC 10 -&gt; 8).
+<span class="nc" id="L252">    private fun playlistFailure(e: Throwable): PlaylistResult = when (e) {</span>
+<span class="nc bnc" id="L253" title="All 7 branches missed.">        is HttpException -&gt; when (e.code()) {</span>
+<span class="nc" id="L254">            401 -&gt; PlaylistResult(error = PlaylistError.ACCESS_ERROR)</span>
+<span class="nc" id="L255">            403 -&gt; PlaylistResult(error = PlaylistError.FORBIDDEN)</span>
+<span class="nc" id="L256">            404 -&gt; PlaylistResult(error = PlaylistError.NOT_FOUND)</span>
+<span class="nc" id="L257">            409 -&gt; PlaylistResult(error = PlaylistError.CONTENT_ALREADY_EXISTS)</span>
+<span class="nc" id="L258">            else -&gt; PlaylistResult(error = PlaylistError.SERVER_ERROR)</span>
+        }
+<span class="nc bnc" id="L260" title="All 2 branches missed.">        is IOException -&gt; PlaylistResult(error = PlaylistError.NETWORK_ERROR)</span>
+<span class="nc" id="L261">        else -&gt; PlaylistResult(error = PlaylistError.UNKNOWN_ERROR)</span>
+<span class="nc" id="L262">    }</span>
+
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

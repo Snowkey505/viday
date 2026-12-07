@@ -28,54 +28,74 @@ import kotlinx.coroutines.supervisorScope
 <span class="nc" id="L28">    private val http: LoadHttpClient,</span>
 <span class="nc" id="L29">    private val seed: SeedData,</span>
 ) {
-<span class="nc" id="L31">    suspend fun run(): RunResult = supervisorScope {</span>
-<span class="nc" id="L32">        val plan = config.plan()</span>
-<span class="nc" id="L33">        val state = AtomicReference(PlanState(&quot;starting&quot;, 0))</span>
-<span class="nc" id="L34">        val startedAt = Instant.now()</span>
-<span class="nc" id="L35">        val startedNanos = System.nanoTime()</span>
-<span class="nc" id="L36">        val session = UserSession(config, seed, http)</span>
-<span class="nc" id="L37">        var stopReason: String? = null</span>
+    /**
+     * ЛР7: исходный метод имел Cyclomatic Complexity 12. Тела воркеров и
+     * планировщика вынесены в helper'ы; порядок stop/join и сообщения не изменились.
+     */
+<span class="nc" id="L35">    suspend fun run(): RunResult = supervisorScope {</span>
+<span class="nc" id="L36">        val plan = config.plan()</span>
+<span class="nc" id="L37">        val state = AtomicReference(PlanState(&quot;starting&quot;, 0))</span>
+<span class="nc" id="L38">        val runState = RunState()</span>
+<span class="nc" id="L39">        val startedAt = Instant.now()</span>
+<span class="nc" id="L40">        val startedNanos = System.nanoTime()</span>
+<span class="nc" id="L41">        val session = UserSession(config, seed, http)</span>
 
-<span class="nc" id="L39">        val workers = (0 until config.coroutines).map { workerId -&gt;</span>
-<span class="nc" id="L40">            launch(dispatcher) {</span>
-<span class="nc" id="L41">                var iteration = 0L</span>
-<span class="nc" id="L42">                val random = Random(workerId * 1_000_003 + 17)</span>
-<span class="nc" id="L43">                while (true) {</span>
-<span class="nc" id="L44">                    val current = state.get()</span>
-<span class="nc bnc" id="L45" title="All 2 branches missed.">                    if (current.done) break</span>
-<span class="nc bnc" id="L46" title="All 2 branches missed.">                    if (workerId &gt;= current.vus) {</span>
-<span class="nc" id="L47">                        delay(50)</span>
-<span class="nc" id="L48">                        continue</span>
-                    }
-<span class="nc" id="L50">                    session.execute(workerId, iteration++, current.phase)</span>
-<span class="nc" id="L51">                    delay(random.nextLong(config.thinkMinMs, config.thinkMaxMs + 1))</span>
-                }
-<span class="nc" id="L53">            }</span>
+<span class="nc" id="L43">        val workers = (0 until config.coroutines).map { workerId -&gt;</span>
+<span class="nc" id="L44">            launchWorker(workerId, state, session)</span>
         }
+<span class="nc" id="L46">        val scheduler = launchScheduler(plan, state, runState, startedNanos)</span>
+<span class="nc" id="L47">        scheduler.join()</span>
+<span class="nc" id="L48">        workers.joinAll()</span>
+<span class="nc" id="L49">        val finishedAt = Instant.now()</span>
+<span class="nc bnc" id="L50" title="All 2 branches missed.">        RunResult(startedAt, finishedAt, runState.stopReason != null,</span>
+<span class="nc bnc" id="L51" title="All 2 branches missed.">            runState.stopReason ?: &quot;planned duration reached&quot;)</span>
+<span class="nc" id="L52">    }</span>
 
-<span class="nc" id="L56">        val scheduler = launch(dispatcher) {</span>
-<span class="nc" id="L57">            var lastVusSecond = -1L</span>
-<span class="nc" id="L58">            while (true) {</span>
-<span class="nc" id="L59">                val elapsed = (System.nanoTime() - startedNanos) / 1_000_000_000L</span>
-<span class="nc" id="L60">                val failureReason = failures.failureReason(elapsed)</span>
-<span class="nc" id="L61">                val planned = plan.stateAt(elapsed, config.coroutines)</span>
-<span class="nc bnc" id="L62" title="All 4 branches missed.">                if (failureReason != null || planned.done) {</span>
-<span class="nc" id="L63">                    stopReason = failureReason</span>
-<span class="nc" id="L64">                    state.set(PlanState(planned.phase, 0, true))</span>
-<span class="nc" id="L65">                    break</span>
-                }
-<span class="nc" id="L67">                state.set(planned)</span>
-<span class="nc bnc" id="L68" title="All 2 branches missed.">                if (elapsed != lastVusSecond) {</span>
-<span class="nc" id="L69">                    points.vus(planned.vus)</span>
-<span class="nc" id="L70">                    lastVusSecond = elapsed</span>
-                }
-<span class="nc" id="L72">                delay(200)</span>
+<span class="nc" id="L54">    private class RunState(var stopReason: String? = null)</span>
+
+    private suspend fun kotlinx.coroutines.CoroutineScope.launchWorker(
+        workerId: Int,
+        state: AtomicReference&lt;PlanState&gt;,
+        session: UserSession,
+<span class="nc" id="L60">    ) = launch(dispatcher) {</span>
+<span class="nc" id="L61">        var iteration = 0L</span>
+<span class="nc" id="L62">        val random = Random(workerId * 1_000_003 + 17)</span>
+<span class="nc" id="L63">        while (true) {</span>
+<span class="nc" id="L64">            val current = state.get()</span>
+<span class="nc bnc" id="L65" title="All 2 branches missed.">            if (current.done) break</span>
+<span class="nc bnc" id="L66" title="All 2 branches missed.">            if (workerId &gt;= current.vus) {</span>
+<span class="nc" id="L67">                delay(50)</span>
+<span class="nc" id="L68">                continue</span>
             }
-<span class="nc" id="L74">        }</span>
-<span class="nc" id="L75">        scheduler.join()</span>
-<span class="nc" id="L76">        workers.joinAll()</span>
-<span class="nc" id="L77">        val finishedAt = Instant.now()</span>
-<span class="nc bnc" id="L78" title="All 4 branches missed.">        RunResult(startedAt, finishedAt, stopReason != null, stopReason ?: &quot;planned duration reached&quot;)</span>
-<span class="nc" id="L79">    }</span>
+<span class="nc" id="L70">            session.execute(workerId, iteration++, current.phase)</span>
+<span class="nc" id="L71">            delay(random.nextLong(config.thinkMinMs, config.thinkMaxMs + 1))</span>
+        }
+<span class="nc" id="L73">    }</span>
+
+    private suspend fun kotlinx.coroutines.CoroutineScope.launchScheduler(
+        plan: com.vidayapi.loadtest.core.LoadPlan,
+        state: AtomicReference&lt;PlanState&gt;,
+        runState: RunState,
+        startedNanos: Long,
+<span class="nc" id="L80">    ) = launch(dispatcher) {</span>
+<span class="nc" id="L81">        var lastVusSecond = -1L</span>
+<span class="nc" id="L82">        while (true) {</span>
+<span class="nc" id="L83">            val elapsed = (System.nanoTime() - startedNanos) / 1_000_000_000L</span>
+<span class="nc" id="L84">            val failureReason = failures.failureReason(elapsed)</span>
+<span class="nc" id="L85">            val planned = plan.stateAt(elapsed, config.coroutines)</span>
+<span class="nc bnc" id="L86" title="All 4 branches missed.">            if (failureReason != null || planned.done) {</span>
+<span class="nc" id="L87">                runState.stopReason = failureReason</span>
+<span class="nc" id="L88">                state.set(PlanState(planned.phase, 0, true))</span>
+<span class="nc" id="L89">                break</span>
+            }
+<span class="nc" id="L91">            state.set(planned)</span>
+<span class="nc bnc" id="L92" title="All 2 branches missed.">            if (elapsed != lastVusSecond) {</span>
+<span class="nc" id="L93">                points.vus(planned.vus)</span>
+<span class="nc" id="L94">                lastVusSecond = elapsed</span>
+            }
+<span class="nc" id="L96">            delay(200)</span>
+        }
+<span class="nc" id="L98">    }</span>
+
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

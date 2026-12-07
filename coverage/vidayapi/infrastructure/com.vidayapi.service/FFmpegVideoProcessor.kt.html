@@ -41,23 +41,27 @@ import java.io.InputStream
 <span class="nc" id="L41">                return Error.InvalidInput.left()</span>
             }
 
-<span class="nc" id="L44">            val parts = output.split(&quot;,&quot;)</span>
-<span class="nc bnc" id="L45" title="All 2 branches missed.">            if (parts.size &lt; 3) {</span>
-<span class="nc" id="L46">                return Error.InvalidInput.left()</span>
-            }
+<span class="nc bnc" id="L44" title="All 2 branches missed.">            val metadata = parseMetadata(output, fileSize)</span>
+<span class="nc" id="L45">                ?: return Error.InvalidInput.left()</span>
+<span class="nc" id="L46">            return metadata.right()</span>
 
-<span class="nc bnc" id="L49" title="All 2 branches missed.">            val width = parts[0].toIntOrNull() ?: 1920</span>
-<span class="nc bnc" id="L50" title="All 2 branches missed.">            val height = parts[1].toIntOrNull() ?: 1080</span>
-<span class="nc bnc" id="L51" title="All 2 branches missed.">            val duration = parts[2].toDoubleOrNull()?.toInt() ?: 0</span>
-<span class="nc bnc" id="L52" title="All 4 branches missed.">            val bitrate = parts.getOrNull(3)?.toIntOrNull() ?: ((fileSize * 8) / maxOf(duration, 1)).toInt()</span>
-
-<span class="nc" id="L54">            return VideoMetadata(duration, width, height, bitrate).right()</span>
-
-<span class="nc" id="L56">        } catch (e: Exception) {</span>
-<span class="nc" id="L57">            return Error.StorageFailure.left()</span>
+<span class="nc" id="L48">        } catch (e: Exception) {</span>
+<span class="nc" id="L49">            return Error.StorageFailure.left()</span>
         } finally {
-<span class="nc" id="L59">            tempFile.delete()</span>
+<span class="nc" id="L51">            tempFile.delete()</span>
         }
+    }
+
+    // ЛР7: разбор вывода ffprobe вынесен — у analyze была Cyclomatic
+    // Complexity 10 (порог 10). Формат и значения по умолчанию не меняются.
+    private fun parseMetadata(output: String, fileSize: Long): VideoMetadata? {
+<span class="nc" id="L58">        val parts = output.split(&quot;,&quot;)</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">        if (parts.size &lt; 3) return null</span>
+<span class="nc bnc" id="L60" title="All 2 branches missed.">        val width = parts[0].toIntOrNull() ?: 1920</span>
+<span class="nc bnc" id="L61" title="All 2 branches missed.">        val height = parts[1].toIntOrNull() ?: 1080</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">        val duration = parts[2].toDoubleOrNull()?.toInt() ?: 0</span>
+<span class="nc bnc" id="L63" title="All 4 branches missed.">        val bitrate = parts.getOrNull(3)?.toIntOrNull() ?: ((fileSize * 8) / maxOf(duration, 1)).toInt()</span>
+<span class="nc" id="L64">        return VideoMetadata(duration, width, height, bitrate)</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

@@ -1,0 +1,1 @@
+{"uuid":"d18eee52-30d0-416d-8c6a-af550f104294","name":"PlaylistSaveFindIT","children":["a59673d0-40c7-40e9-8471-a8e1bc85847d"],"befores":[],"afters":[{"name":"closePool","status":"passed","stage":"finished","steps":[],"attachments":[],"parameters":[],"start":1796683327563,"stop":1796683327564}],"start":1796683327514,"stop":1796683327564}

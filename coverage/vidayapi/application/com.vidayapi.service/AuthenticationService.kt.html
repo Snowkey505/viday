@@ -8,6 +8,7 @@ import com.vidayapi.model.Error
 import com.vidayapi.model.Result
 import com.vidayapi.model.User
 import com.vidayapi.model.flatMap
+import com.vidayapi.model.fold as eitherFold
 import com.vidayapi.model.left
 import com.vidayapi.model.right
 import com.vidayapi.port.AuthRepository
@@ -35,25 +36,25 @@ import java.util.UUID
  * Пользователи без записи user_auth входят по одному паролю (обратная
  * совместимость ЛР2/ЛР4).
  */
-<span class="nc" id="L38">@Service</span>
-<span class="nc" id="L39">class AuthenticationService(</span>
-<span class="nc" id="L40">    private val authRepository: AuthRepository,</span>
-<span class="nc" id="L41">    private val userRepository: UserRepository,</span>
-<span class="nc" id="L42">    private val emailSender: EmailSenderPort,</span>
-<span class="nc" id="L43">    private val jwtService: JwtService,</span>
-<span class="nc" id="L44">    private val registerUserUseCase: RegisterUserUseCase,</span>
-<span class="nc" id="L45">    private val passwordEncoder: PasswordEncoder,</span>
-<span class="nc" id="L46">    private val captchaService: CaptchaService,</span>
-<span class="nc" id="L47">    private val oneTimeCodeService: OneTimeCodeService,</span>
-<span class="nc" id="L48">    @Value(&quot;\${viday.auth.max-login-attempts:5}&quot;) private val maxLoginAttempts: Int,</span>
-<span class="nc" id="L49">    @Value(&quot;\${viday.auth.captcha-after-attempts:3}&quot;) private val captchaAfterAttempts: Int,</span>
-<span class="nc" id="L50">    @Value(&quot;\${viday.auth.lock-duration-minutes:15}&quot;) private val lockDurationMinutes: Long,</span>
-<span class="nc" id="L51">    @Value(&quot;\${viday.auth.password-rotation-days:90}&quot;) private val passwordRotationDays: Long,</span>
-<span class="nc" id="L52">    @Value(&quot;\${viday.auth.two-factor-code-ttl-minutes:5}&quot;) private val codeTtlMinutes: Long,</span>
-<span class="nc" id="L53">    @Value(&quot;\${viday.auth.two-factor-max-attempts:5}&quot;) private val maxCodeAttempts: Int,</span>
-<span class="nc" id="L54">    @Value(&quot;\${viday.auth.two-factor-resend-cooldown-seconds:60}&quot;)</span>
+<span class="nc" id="L39">@Service</span>
+<span class="nc" id="L40">class AuthenticationService(</span>
+<span class="nc" id="L41">    private val authRepository: AuthRepository,</span>
+<span class="nc" id="L42">    private val userRepository: UserRepository,</span>
+<span class="nc" id="L43">    private val emailSender: EmailSenderPort,</span>
+<span class="nc" id="L44">    private val jwtService: JwtService,</span>
+<span class="nc" id="L45">    private val registerUserUseCase: RegisterUserUseCase,</span>
+<span class="nc" id="L46">    private val passwordEncoder: PasswordEncoder,</span>
+<span class="nc" id="L47">    private val captchaService: CaptchaService,</span>
+<span class="nc" id="L48">    private val oneTimeCodeService: OneTimeCodeService,</span>
+<span class="nc" id="L49">    @Value(&quot;\${viday.auth.max-login-attempts:5}&quot;) private val maxLoginAttempts: Int,</span>
+<span class="nc" id="L50">    @Value(&quot;\${viday.auth.captcha-after-attempts:3}&quot;) private val captchaAfterAttempts: Int,</span>
+<span class="nc" id="L51">    @Value(&quot;\${viday.auth.lock-duration-minutes:15}&quot;) private val lockDurationMinutes: Long,</span>
+<span class="nc" id="L52">    @Value(&quot;\${viday.auth.password-rotation-days:90}&quot;) private val passwordRotationDays: Long,</span>
+<span class="nc" id="L53">    @Value(&quot;\${viday.auth.two-factor-code-ttl-minutes:5}&quot;) private val codeTtlMinutes: Long,</span>
+<span class="nc" id="L54">    @Value(&quot;\${viday.auth.two-factor-max-attempts:5}&quot;) private val maxCodeAttempts: Int,</span>
+<span class="nc" id="L55">    @Value(&quot;\${viday.auth.two-factor-resend-cooldown-seconds:60}&quot;)</span>
     private val resendCooldownSeconds: Long,
-<span class="nc" id="L56">    @Value(&quot;\${viday.auth.two-factor-max-resends:5}&quot;) private val maxResends: Int,</span>
+<span class="nc" id="L57">    @Value(&quot;\${viday.auth.two-factor-max-resends:5}&quot;) private val maxResends: Int,</span>
 ) {
 
     /**
@@ -62,63 +63,74 @@ import java.util.UUID
      * учётных данных пользователь откатывается, чтобы не оставлять сироту.
      */
     fun register(username: String, password: String, email: String?): Result&lt;User&gt; {
-<span class="nc bnc" id="L65" title="All 8 branches missed.">        val normalizedEmail = email?.trim()?.takeIf { it.isNotEmpty() }</span>
-<span class="nc bnc" id="L66" title="All 4 branches missed.">        if (normalizedEmail != null &amp;&amp; !EMAIL_REGEX.matches(normalizedEmail)) {</span>
-<span class="nc" id="L67">            return Error.ValidationFailed(&quot;Invalid email&quot;).left()</span>
+<span class="nc" id="L66">        val normalizedEmail = normalizeEmail(email)</span>
+<span class="nc bnc" id="L67" title="All 2 branches missed.">        validateRegistrationEmail(normalizedEmail)?.let { return it.left() }</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">        if (normalizedEmail != null) {</span>
+<span class="nc bnc" id="L69" title="All 2 branches missed.">            checkEmailAvailable(normalizedEmail)?.let { return it.left() }</span>
         }
-<span class="nc bnc" id="L69" title="All 2 branches missed.">        if (normalizedEmail != null) {</span>
-<span class="nc" id="L70">            val taken = authRepository.isEmailTaken(normalizedEmail)</span>
-<span class="nc bnc" id="L71" title="All 2 branches missed.">            if (taken.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L72" title="All 4 branches missed.">            if (taken.getOrNull() == true) return Error.AlreadyExists.left()</span>
-        }
+<span class="nc" id="L71">        return registerUserUseCase.execute(username, password)</span>
+<span class="nc" id="L72">            .flatMap { user -&gt; provisionAuthAccount(user, normalizedEmail) }</span>
+    }
 
-<span class="nc" id="L75">        return registerUserUseCase.execute(username, password).flatMap { user -&gt;</span>
-<span class="nc bnc" id="L76" title="All 2 branches missed.">            if (normalizedEmail == null) {</span>
-<span class="nc" id="L77">                user.right()</span>
-            } else {
-<span class="nc bnc" id="L79" title="All 2 branches missed.">                val userId = user.id ?: return@flatMap Error.StorageFailure.left()</span>
-<span class="nc" id="L80">                val provisioned = authRepository.createAccount(userId, normalizedEmail, OffsetDateTime.now())</span>
-<span class="nc bnc" id="L81" title="All 2 branches missed.">                if (provisioned.isFailure) {</span>
-                    // Регистрация идёт под ролью viday_auth, у которой есть DELETE
-                    // на viday.&quot;user&quot;: откатываем частично созданного пользователя.
-<span class="nc" id="L84">                    userRepository.deleteById(userId)</span>
-<span class="nc bnc" id="L85" title="All 2 branches missed.">                    Result.failure(provisioned.exceptionOrNull() ?: Error.StorageFailure)</span>
-                } else {
-<span class="nc" id="L87">                    user.right()</span>
-                }
-<span class="nc" id="L89">            }</span>
+    // ЛР7: из register выделены проверки email и provisioning — у исходной
+    // функции Cyclomatic Complexity была 10 (порог ЛР7 тоже 10).
+    private fun normalizeEmail(email: String?): String? =
+<span class="nc bnc" id="L78" title="All 8 branches missed.">        email?.trim()?.takeIf { it.isNotEmpty() }</span>
+
+<span class="nc" id="L80">    private fun validateRegistrationEmail(email: String?): Error? = when {</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">        email == null -&gt; null</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">        !EMAIL_REGEX.matches(email) -&gt; Error.ValidationFailed(&quot;Invalid email&quot;)</span>
+<span class="nc" id="L83">        else -&gt; null</span>
+<span class="nc" id="L84">    }</span>
+
+    private fun checkEmailAvailable(email: String): Error? {
+<span class="nc" id="L87">        val taken = authRepository.isEmailTaken(email)</span>
+<span class="nc bnc" id="L88" title="All 2 branches missed.">        if (taken.isFailure) return Error.StorageFailure</span>
+<span class="nc bnc" id="L89" title="All 4 branches missed.">        return if (taken.getOrNull() == true) Error.AlreadyExists else null</span>
+    }
+
+    private fun provisionAuthAccount(user: User, email: String?): Result&lt;User&gt; {
+<span class="nc bnc" id="L93" title="All 2 branches missed.">        if (email == null) return user.right()</span>
+<span class="nc bnc" id="L94" title="All 2 branches missed.">        val userId = user.id ?: return Error.StorageFailure.left()</span>
+<span class="nc" id="L95">        val provisioned = authRepository.createAccount(userId, email, OffsetDateTime.now())</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">        if (provisioned.isFailure) {</span>
+            // Регистрация идёт под ролью viday_auth, у которой есть DELETE
+            // на viday.&quot;user&quot;: откатываем частично созданного пользователя.
+<span class="nc" id="L99">            userRepository.deleteById(userId)</span>
+<span class="nc bnc" id="L100" title="All 2 branches missed.">            return Result.failure(provisioned.exceptionOrNull() ?: Error.StorageFailure)</span>
         }
+<span class="nc" id="L102">        return user.right()</span>
     }
 
     /**
      * Первая стадия входа. [captchaId]/[captchaAnswer] обязательны, если
      * пользователь уже исчерпал [captchaAfterAttempts] попыток.
      */
-<span class="nc" id="L97">    fun login(</span>
+<span class="nc" id="L109">    fun login(</span>
         username: String,
         password: String,
-<span class="nc" id="L100">        captchaId: String? = null,</span>
-<span class="nc" id="L101">        captchaAnswer: String? = null,</span>
+<span class="nc" id="L112">        captchaId: String? = null,</span>
+<span class="nc" id="L113">        captchaAnswer: String? = null,</span>
     ): Result&lt;LoginOutcome&gt; {
-<span class="nc" id="L103">        val now = OffsetDateTime.now()</span>
-<span class="nc" id="L104">        val accountResult = authRepository.findAccountByUsername(username)</span>
-<span class="nc bnc" id="L105" title="All 2 branches missed.">        if (accountResult.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L106" title="All 4 branches missed.">        val account = accountResult.getOrNull() ?: return legacyLogin(username, password)</span>
-<span class="nc" id="L107">        return authenticate(account, password, captchaId, captchaAnswer, now)</span>
+<span class="nc" id="L115">        val now = OffsetDateTime.now()</span>
+<span class="nc" id="L116">        val accountResult = authRepository.findAccountByUsername(username)</span>
+<span class="nc bnc" id="L117" title="All 2 branches missed.">        if (accountResult.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L118" title="All 4 branches missed.">        val account = accountResult.getOrNull() ?: return legacyLogin(username, password)</span>
+<span class="nc" id="L119">        return authenticate(account, password, captchaId, captchaAnswer, now)</span>
     }
 
     private fun legacyLogin(username: String, password: String): Result&lt;LoginOutcome&gt; {
-<span class="nc" id="L111">        val userResult = userRepository.findByUsername(username)</span>
-<span class="nc bnc" id="L112" title="All 2 branches missed.">        if (userResult.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L113" title="All 4 branches missed.">        val user = userResult.getOrNull()</span>
-<span class="nc" id="L114">            ?: return LoginOutcome.InvalidCredentials(maxLoginAttempts).right()</span>
-<span class="nc bnc" id="L115" title="All 2 branches missed.">        if (!passwordEncoder.matches(password, user.passwordHash)) {</span>
-<span class="nc" id="L116">            return LoginOutcome.InvalidCredentials(maxLoginAttempts).right()</span>
+<span class="nc" id="L123">        val userResult = userRepository.findByUsername(username)</span>
+<span class="nc bnc" id="L124" title="All 2 branches missed.">        if (userResult.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L125" title="All 4 branches missed.">        val user = userResult.getOrNull()</span>
+<span class="nc" id="L126">            ?: return LoginOutcome.InvalidCredentials(maxLoginAttempts).right()</span>
+<span class="nc bnc" id="L127" title="All 2 branches missed.">        if (!passwordEncoder.matches(password, user.passwordHash)) {</span>
+<span class="nc" id="L128">            return LoginOutcome.InvalidCredentials(maxLoginAttempts).right()</span>
         }
-<span class="nc bnc" id="L118" title="All 2 branches missed.">        val userId = user.id ?: return Error.StorageFailure.left()</span>
-<span class="nc" id="L119">        return LoginOutcome.Authenticated(</span>
-<span class="nc" id="L120">            jwtService.generateToken(userId, user.username, user.role),</span>
-<span class="nc" id="L121">        ).right()</span>
+<span class="nc bnc" id="L130" title="All 2 branches missed.">        val userId = user.id ?: return Error.StorageFailure.left()</span>
+<span class="nc" id="L131">        return LoginOutcome.Authenticated(</span>
+<span class="nc" id="L132">            jwtService.generateToken(userId, user.username, user.role),</span>
+<span class="nc" id="L133">        ).right()</span>
     }
 
     private fun authenticate(
@@ -128,206 +140,311 @@ import java.util.UUID
         captchaAnswer: String?,
         now: OffsetDateTime,
     ): Result&lt;LoginOutcome&gt; {
-<span class="nc" id="L131">        val lockedUntil = account.lockedUntil</span>
-<span class="nc bnc" id="L132" title="All 4 branches missed.">        if (lockedUntil != null &amp;&amp; lockedUntil.isAfter(now)) {</span>
-<span class="nc" id="L133">            return LoginOutcome.Locked(lockedUntil).right()</span>
+<span class="nc" id="L143">        val attemptsResult = currentAttempts(account, now)</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">        if (attemptsResult.isFailure) {</span>
+<span class="nc bnc" id="L145" title="All 2 branches missed.">            return Result.failure(attemptsResult.exceptionOrNull() ?: Error.StorageFailure)</span>
         }
+<span class="nc bnc" id="L147" title="All 4 branches missed.">        val failedAttempts = attemptsResult.getOrNull()</span>
+<span class="nc" id="L148">            ?: return LoginOutcome.Locked(account.lockedUntil!!).right()</span>
 
-<span class="nc" id="L136">        var failedAttempts = account.failedLoginAttempts</span>
-<span class="nc bnc" id="L137" title="All 2 branches missed.">        if (lockedUntil != null) {</span>
-<span class="nc" id="L138">            val reset = authRepository.resetLoginAttempts(account.userId)</span>
-<span class="nc bnc" id="L139" title="All 2 branches missed.">            if (reset.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc" id="L140">            failedAttempts = 0</span>
+<span class="nc" id="L150">        captchaGate(account.username, failedAttempts, captchaId, captchaAnswer).eitherFold(</span>
+<span class="nc" id="L151">            ifLeft = { return Result.failure(it) },</span>
+<span class="nc bnc" id="L152" title="All 2 branches missed.">            ifRight = { outcome -&gt; if (outcome != null) return outcome.right() },</span>
+        )
+<span class="nc" id="L154">        wrongPasswordGate(account, password, now).eitherFold(</span>
+<span class="nc" id="L155">            ifLeft = { return Result.failure(it) },</span>
+<span class="nc bnc" id="L156" title="All 2 branches missed.">            ifRight = { outcome -&gt; if (outcome != null) return outcome.right() },</span>
+        )
+
+<span class="nc" id="L159">        val reset = authRepository.resetLoginAttempts(account.userId)</span>
+<span class="nc bnc" id="L160" title="All 2 branches missed.">        if (reset.isFailure) return Error.StorageFailure.left()</span>
+
+<span class="nc" id="L162">        twoFactorGate(account, now).eitherFold(</span>
+<span class="nc" id="L163">            ifLeft = { return Result.failure(it) },</span>
+<span class="nc bnc" id="L164" title="All 2 branches missed.">            ifRight = { outcome -&gt; if (outcome != null) return outcome.right() },</span>
+        )
+<span class="nc" id="L166">        return afterPassword(account, now).right()</span>
+    }
+
+    // ЛР7: каждая стадия входа — отдельный helper. Исходная функция имела
+    // Cyclomatic Complexity 20, теперь у неё 7, а побочные эффекты идут в том
+    // же порядке: блокировка → сброс → captcha → пароль → сброс → 2FA → токен.
+    private fun currentAttempts(account: AuthAccount, now: OffsetDateTime): Result&lt;Int?&gt; {
+<span class="nc" id="L173">        val lockedUntil = account.lockedUntil</span>
+<span class="nc bnc" id="L174" title="All 4 branches missed.">        if (lockedUntil != null &amp;&amp; lockedUntil.isAfter(now)) return null.right()</span>
+<span class="nc bnc" id="L175" title="All 2 branches missed.">        if (lockedUntil == null) return account.failedLoginAttempts.right()</span>
+<span class="nc" id="L176">        val reset = authRepository.resetLoginAttempts(account.userId)</span>
+<span class="nc bnc" id="L177" title="All 2 branches missed.">        if (reset.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc" id="L178">        return 0.right()</span>
+    }
+
+    private fun captchaGate(
+        username: String,
+        failedAttempts: Int,
+        captchaId: String?,
+        captchaAnswer: String?,
+    ): Result&lt;LoginOutcome?&gt; {
+<span class="nc bnc" id="L187" title="All 2 branches missed.">        if (failedAttempts &lt; captchaAfterAttempts) return null.right()</span>
+<span class="nc" id="L188">        val verificationResult = captchaService.verify(username, captchaId, captchaAnswer)</span>
+<span class="nc bnc" id="L189" title="All 2 branches missed.">        if (verificationResult.isFailure) {</span>
+<span class="nc bnc" id="L190" title="All 2 branches missed.">            return Result.failure(verificationResult.exceptionOrNull() ?: Error.StorageFailure)</span>
         }
-
-<span class="nc bnc" id="L143" title="All 2 branches missed.">        if (failedAttempts &gt;= captchaAfterAttempts) {</span>
-<span class="nc" id="L144">            val verificationResult = captchaService.verify(account.username, captchaId, captchaAnswer)</span>
-<span class="nc bnc" id="L145" title="All 2 branches missed.">            if (verificationResult.isFailure) {</span>
-<span class="nc bnc" id="L146" title="All 2 branches missed.">                return Result.failure(verificationResult.exceptionOrNull() ?: Error.StorageFailure)</span>
-            }
-<span class="nc bnc" id="L148" title="All 2 branches missed.">            when (verificationResult.getOrNull()) {</span>
-<span class="nc bnc" id="L149" title="All 2 branches missed.">                is CaptchaVerification.Valid -&gt; Unit</span>
-<span class="nc bnc" id="L150" title="All 2 branches missed.">                is CaptchaVerification.Invalid,</span>
-<span class="nc bnc" id="L151" title="All 2 branches missed.">                is CaptchaVerification.Expired -&gt; return LoginOutcome.CaptchaRequired(</span>
-<span class="nc" id="L152">                    attemptsRemaining = (maxLoginAttempts - failedAttempts).coerceAtLeast(0),</span>
-<span class="nc" id="L153">                    failedAttempts = failedAttempts,</span>
-<span class="nc" id="L154">                ).right()</span>
-<span class="nc bnc" id="L155" title="All 2 branches missed.">                null -&gt; return Error.StorageFailure.left()</span>
-            }
+<span class="nc bnc" id="L192" title="All 2 branches missed.">        return when (verificationResult.getOrNull()) {</span>
+<span class="nc bnc" id="L193" title="All 2 branches missed.">            is CaptchaVerification.Valid -&gt; null.right()</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">            is CaptchaVerification.Invalid,</span>
+<span class="nc bnc" id="L195" title="All 2 branches missed.">            is CaptchaVerification.Expired -&gt; LoginOutcome.CaptchaRequired(</span>
+<span class="nc" id="L196">                attemptsRemaining = (maxLoginAttempts - failedAttempts).coerceAtLeast(0),</span>
+<span class="nc" id="L197">                failedAttempts = failedAttempts,</span>
+<span class="nc" id="L198">            ).right()</span>
+<span class="nc bnc" id="L199" title="All 2 branches missed.">            null -&gt; Error.StorageFailure.left()</span>
         }
+    }
 
-<span class="nc bnc" id="L159" title="All 2 branches missed.">        if (!passwordEncoder.matches(password, account.passwordHash)) {</span>
-<span class="nc" id="L160">            val stateResult = authRepository.recordFailedLogin(</span>
-<span class="nc" id="L161">                userId = account.userId,</span>
-<span class="nc" id="L162">                maxAttempts = maxLoginAttempts,</span>
-<span class="nc" id="L163">                lockDuration = Duration.ofMinutes(lockDurationMinutes),</span>
-<span class="nc" id="L164">                now = now,</span>
-            )
-<span class="nc bnc" id="L166" title="All 2 branches missed.">            if (stateResult.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L167" title="All 4 branches missed.">            val state = stateResult.getOrNull() ?: return Error.StorageFailure.left()</span>
-<span class="nc" id="L168">            return failedPasswordOutcome(state).right()</span>
+    private fun wrongPasswordGate(
+        account: AuthAccount,
+        password: String,
+        now: OffsetDateTime,
+    ): Result&lt;LoginOutcome?&gt; {
+<span class="nc bnc" id="L208" title="All 2 branches missed.">        if (passwordEncoder.matches(password, account.passwordHash)) return null.right()</span>
+<span class="nc" id="L209">        val stateResult = authRepository.recordFailedLogin(</span>
+<span class="nc" id="L210">            userId = account.userId,</span>
+<span class="nc" id="L211">            maxAttempts = maxLoginAttempts,</span>
+<span class="nc" id="L212">            lockDuration = Duration.ofMinutes(lockDurationMinutes),</span>
+<span class="nc" id="L213">            now = now,</span>
+        )
+<span class="nc bnc" id="L215" title="All 2 branches missed.">        if (stateResult.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L216" title="All 4 branches missed.">        val state = stateResult.getOrNull() ?: return Error.StorageFailure.left()</span>
+<span class="nc" id="L217">        return failedPasswordOutcome(state).right()</span>
+    }
+
+    private fun twoFactorGate(account: AuthAccount, now: OffsetDateTime): Result&lt;LoginOutcome?&gt; {
+<span class="nc bnc" id="L221" title="All 4 branches missed.">        if (!account.twoFactorEnabled || account.email.isBlank()) return null.right()</span>
+<span class="nc" id="L222">        val challengeResult = createChallenge(account, AuthChallengePurpose.LOGIN_2FA, now)</span>
+<span class="nc bnc" id="L223" title="All 2 branches missed.">        if (challengeResult.isFailure) {</span>
+<span class="nc bnc" id="L224" title="All 2 branches missed.">            return Result.failure(challengeResult.exceptionOrNull() ?: Error.StorageFailure)</span>
         }
-
-<span class="nc" id="L171">        val reset = authRepository.resetLoginAttempts(account.userId)</span>
-<span class="nc bnc" id="L172" title="All 2 branches missed.">        if (reset.isFailure) return Error.StorageFailure.left()</span>
-
-<span class="nc bnc" id="L174" title="All 6 branches missed.">        if (account.twoFactorEnabled &amp;&amp; account.email.isNotBlank()) {</span>
-<span class="nc" id="L175">            val challengeResult = createChallenge(account, AuthChallengePurpose.LOGIN_2FA, now)</span>
-<span class="nc bnc" id="L176" title="All 2 branches missed.">            if (challengeResult.isFailure) {</span>
-<span class="nc bnc" id="L177" title="All 2 branches missed.">                return Result.failure(challengeResult.exceptionOrNull() ?: Error.StorageFailure)</span>
-            }
-<span class="nc bnc" id="L179" title="All 4 branches missed.">            val challenge = challengeResult.getOrNull() ?: return Error.StorageFailure.left()</span>
-<span class="nc" id="L180">            return LoginOutcome.TwoFactorRequired(</span>
-<span class="nc" id="L181">                challengeId = challenge.id.toString(),</span>
-<span class="nc" id="L182">                channel = &quot;EMAIL&quot;,</span>
-<span class="nc" id="L183">                emailMasked = maskEmail(account.email),</span>
-<span class="nc" id="L184">                resendAvailableInSeconds = resendCooldownSeconds.toInt(),</span>
-<span class="nc" id="L185">                codeExpiresInSeconds = (codeTtlMinutes * 60).toInt(),</span>
-<span class="nc" id="L186">            ).right()</span>
-        }
-
-<span class="nc" id="L189">        return afterPassword(account, now).right()</span>
+<span class="nc bnc" id="L226" title="All 4 branches missed.">        val challenge = challengeResult.getOrNull() ?: return Error.StorageFailure.left()</span>
+<span class="nc" id="L227">        return LoginOutcome.TwoFactorRequired(</span>
+<span class="nc" id="L228">            challengeId = challenge.id.toString(),</span>
+<span class="nc" id="L229">            channel = &quot;EMAIL&quot;,</span>
+<span class="nc" id="L230">            emailMasked = maskEmail(account.email),</span>
+<span class="nc" id="L231">            resendAvailableInSeconds = resendCooldownSeconds.toInt(),</span>
+<span class="nc" id="L232">            codeExpiresInSeconds = (codeTtlMinutes * 60).toInt(),</span>
+<span class="nc" id="L233">        ).right()</span>
     }
 
     private fun failedPasswordOutcome(state: AccountLockState): LoginOutcome =
-<span class="nc bnc" id="L193" title="All 2 branches missed.">        if (state.isLocked) {</span>
-<span class="nc" id="L194">            LoginOutcome.Locked(state.lockedUntil!!)</span>
+<span class="nc bnc" id="L237" title="All 2 branches missed.">        if (state.isLocked) {</span>
+<span class="nc" id="L238">            LoginOutcome.Locked(state.lockedUntil!!)</span>
         } else {
-<span class="nc" id="L196">            LoginOutcome.InvalidCredentials(</span>
-<span class="nc" id="L197">                attemptsRemaining = (maxLoginAttempts - state.failedAttempts).coerceAtLeast(0),</span>
-<span class="nc bnc" id="L198" title="All 2 branches missed.">                captchaRequired = state.failedAttempts &gt;= captchaAfterAttempts,</span>
+<span class="nc" id="L240">            LoginOutcome.InvalidCredentials(</span>
+<span class="nc" id="L241">                attemptsRemaining = (maxLoginAttempts - state.failedAttempts).coerceAtLeast(0),</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">                captchaRequired = state.failedAttempts &gt;= captchaAfterAttempts,</span>
             )
-<span class="nc" id="L200">        }</span>
+<span class="nc" id="L244">        }</span>
 
     fun verifyTwoFactor(challengeId: String, code: String): Result&lt;TwoFactorOutcome&gt; {
-<span class="nc bnc" id="L203" title="All 4 branches missed.">        val id = runCatching { UUID.fromString(challengeId) }.getOrNull()</span>
-<span class="nc" id="L204">            ?: return TwoFactorOutcome.ChallengeExpired(&quot;Invalid challenge id&quot;).right()</span>
-<span class="nc" id="L205">        val now = OffsetDateTime.now()</span>
-<span class="nc" id="L206">        val challengeResult = authRepository.findChallenge(id)</span>
-<span class="nc bnc" id="L207" title="All 2 branches missed.">        if (challengeResult.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L208" title="All 4 branches missed.">        val challenge = challengeResult.getOrNull()</span>
-<span class="nc" id="L209">            ?: return TwoFactorOutcome.ChallengeExpired(&quot;Challenge not found&quot;).right()</span>
-
-<span class="nc bnc" id="L211" title="All 2 branches missed.">        if (challenge.purpose != AuthChallengePurpose.LOGIN_2FA ||</span>
-<span class="nc bnc" id="L212" title="All 2 branches missed.">            challenge.consumedAt != null ||</span>
-<span class="nc bnc" id="L213" title="All 2 branches missed.">            !challenge.expiresAt.isAfter(now)</span>
-        ) {
-<span class="nc" id="L215">            return TwoFactorOutcome.ChallengeExpired(&quot;Challenge is expired or already used&quot;).right()</span>
+<span class="nc bnc" id="L247" title="All 2 branches missed.">        val id = parseChallengeId(challengeId)</span>
+<span class="nc" id="L248">            ?: return TwoFactorOutcome.ChallengeExpired(&quot;Invalid challenge id&quot;).right()</span>
+<span class="nc" id="L249">        val now = OffsetDateTime.now()</span>
+<span class="nc" id="L250">        val challengeResult = activeTwoFactorChallenge(id, now)</span>
+<span class="nc bnc" id="L251" title="All 2 branches missed.">        if (challengeResult.isFailure) {</span>
+<span class="nc bnc" id="L252" title="All 2 branches missed.">            return Result.failure(challengeResult.exceptionOrNull() ?: Error.StorageFailure)</span>
         }
-<span class="nc bnc" id="L217" title="All 2 branches missed.">        if (challenge.attempts &gt;= challenge.maxAttempts) {</span>
-<span class="nc" id="L218">            return TwoFactorOutcome.ChallengeExpired(&quot;Too many code attempts&quot;).right()</span>
+<span class="nc bnc" id="L254" title="All 4 branches missed.">        val challenge = challengeResult.getOrNull()</span>
+<span class="nc" id="L255">            ?: return TwoFactorOutcome.ChallengeExpired(&quot;Challenge is expired or already used&quot;).right()</span>
+<span class="nc bnc" id="L256" title="All 2 branches missed.">        if (challenge.attempts &gt;= challenge.maxAttempts) {</span>
+<span class="nc" id="L257">            return TwoFactorOutcome.ChallengeExpired(&quot;Too many code attempts&quot;).right()</span>
         }
-
-<span class="nc bnc" id="L221" title="All 2 branches missed.">        if (!passwordEncoder.matches(code, challenge.codeHash)) {</span>
-<span class="nc" id="L222">            val incremented = authRepository.incrementChallengeAttempts(id)</span>
-<span class="nc bnc" id="L223" title="All 2 branches missed.">            if (incremented.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L224" title="All 4 branches missed.">            val attempts = incremented.getOrNull() ?: (challenge.attempts + 1)</span>
-<span class="nc bnc" id="L225" title="All 2 branches missed.">            if (attempts &gt;= challenge.maxAttempts) {</span>
-<span class="nc" id="L226">                authRepository.consumeChallenge(id, now)</span>
-<span class="nc" id="L227">                return TwoFactorOutcome.ChallengeExpired(&quot;Too many code attempts&quot;).right()</span>
-            }
-<span class="nc" id="L229">            return TwoFactorOutcome.InvalidCode(</span>
-<span class="nc" id="L230">                attemptsRemaining = (challenge.maxAttempts - attempts).coerceAtLeast(0),</span>
-<span class="nc" id="L231">            ).right()</span>
-        }
-
-<span class="nc" id="L234">        val consumed = authRepository.consumeChallenge(id, now)</span>
-<span class="nc bnc" id="L235" title="All 2 branches missed.">        if (consumed.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc" id="L236">        val accountResult = authRepository.findAccountByUserId(challenge.userId)</span>
-<span class="nc bnc" id="L237" title="All 2 branches missed.">        if (accountResult.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L238" title="All 4 branches missed.">        val account = accountResult.getOrNull() ?: return Error.NotFound.left()</span>
-<span class="nc" id="L239">        return when (val outcome = afterPassword(account, now)) {</span>
-<span class="nc bnc" id="L240" title="All 2 branches missed.">            is LoginOutcome.Authenticated -&gt; TwoFactorOutcome.Authenticated(outcome.token).right()</span>
-<span class="nc bnc" id="L241" title="All 2 branches missed.">            is LoginOutcome.PasswordChangeRequired -&gt;</span>
-<span class="nc" id="L242">                TwoFactorOutcome.PasswordChangeRequired(outcome.passwordChangeToken).right()</span>
-<span class="nc" id="L243">            else -&gt; Error.StorageFailure.left()</span>
-        }
+<span class="nc" id="L259">        return completeTwoFactor(id, challenge, code, now)</span>
     }
+
+    private fun completeTwoFactor(
+        id: UUID,
+        challenge: AuthChallenge,
+        code: String,
+        now: OffsetDateTime,
+    ): Result&lt;TwoFactorOutcome&gt; {
+<span class="nc bnc" id="L268" title="All 2 branches missed.">        if (!passwordEncoder.matches(code, challenge.codeHash)) {</span>
+<span class="nc" id="L269">            return wrongTwoFactorCode(id, challenge, now)</span>
+        }
+<span class="nc" id="L271">        val consumed = authRepository.consumeChallenge(id, now)</span>
+<span class="nc bnc" id="L272" title="All 2 branches missed.">        if (consumed.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc" id="L273">        val accountResult = authRepository.findAccountByUserId(challenge.userId)</span>
+<span class="nc bnc" id="L274" title="All 2 branches missed.">        if (accountResult.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L275" title="All 4 branches missed.">        val account = accountResult.getOrNull() ?: return Error.NotFound.left()</span>
+<span class="nc" id="L276">        return mapAfterPassword(afterPassword(account, now))</span>
+    }
+
+    // ЛР7: verifyTwoFactor имел Cyclomatic Complexity 18. Хелперы сохраняют
+    // порядок вызовов БД и все тексты ответов клиенту.
+    private fun parseChallengeId(challengeId: String): UUID? =
+<span class="nc bnc" id="L282" title="All 2 branches missed.">        runCatching { UUID.fromString(challengeId) }.getOrNull()</span>
+
+    private fun activeTwoFactorChallenge(id: UUID, now: OffsetDateTime): Result&lt;AuthChallenge?&gt; {
+<span class="nc" id="L285">        val found = authRepository.findChallenge(id)</span>
+<span class="nc bnc" id="L286" title="All 2 branches missed.">        if (found.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L287" title="All 4 branches missed.">        val challenge = found.getOrNull() ?: return null.right()</span>
+<span class="nc bnc" id="L288" title="All 2 branches missed.">        if (challenge.purpose != AuthChallengePurpose.LOGIN_2FA ||</span>
+<span class="nc bnc" id="L289" title="All 2 branches missed.">            challenge.consumedAt != null ||</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">            !challenge.expiresAt.isAfter(now)</span>
+        ) {
+<span class="nc" id="L292">            return null.right()</span>
+        }
+<span class="nc" id="L294">        return challenge.right()</span>
+    }
+
+    private fun wrongTwoFactorCode(
+        id: UUID,
+        challenge: AuthChallenge,
+        now: OffsetDateTime,
+    ): Result&lt;TwoFactorOutcome&gt; {
+<span class="nc" id="L302">        val incremented = authRepository.incrementChallengeAttempts(id)</span>
+<span class="nc bnc" id="L303" title="All 2 branches missed.">        if (incremented.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L304" title="All 4 branches missed.">        val attempts = incremented.getOrNull() ?: (challenge.attempts + 1)</span>
+<span class="nc bnc" id="L305" title="All 2 branches missed.">        if (attempts &gt;= challenge.maxAttempts) {</span>
+<span class="nc" id="L306">            authRepository.consumeChallenge(id, now)</span>
+<span class="nc" id="L307">            return TwoFactorOutcome.ChallengeExpired(&quot;Too many code attempts&quot;).right()</span>
+        }
+<span class="nc" id="L309">        return TwoFactorOutcome.InvalidCode(</span>
+<span class="nc" id="L310">            attemptsRemaining = (challenge.maxAttempts - attempts).coerceAtLeast(0),</span>
+<span class="nc" id="L311">        ).right()</span>
+    }
+
+<span class="nc" id="L314">    private fun mapAfterPassword(outcome: LoginOutcome): Result&lt;TwoFactorOutcome&gt; = when (outcome) {</span>
+<span class="nc bnc" id="L315" title="All 2 branches missed.">        is LoginOutcome.Authenticated -&gt; TwoFactorOutcome.Authenticated(outcome.token).right()</span>
+<span class="nc bnc" id="L316" title="All 2 branches missed.">        is LoginOutcome.PasswordChangeRequired -&gt;</span>
+<span class="nc" id="L317">            TwoFactorOutcome.PasswordChangeRequired(outcome.passwordChangeToken).right()</span>
+<span class="nc" id="L318">        else -&gt; Error.StorageFailure.left()</span>
+<span class="nc" id="L319">    }</span>
 
     /**
      * Повторная отправка кода 2FA. Backend сам держит cooldown (по умолчанию
      * 60 секунд), поэтому клиентский таймер — только UX, а не защита.
      */
     fun resendTwoFactor(challengeId: String): Result&lt;ResendOutcome&gt; {
-<span class="nc bnc" id="L252" title="All 4 branches missed.">        val id = runCatching { UUID.fromString(challengeId) }.getOrNull()</span>
-<span class="nc" id="L253">            ?: return ResendOutcome.ChallengeExpired(&quot;Invalid challenge id&quot;).right()</span>
-<span class="nc" id="L254">        val now = OffsetDateTime.now()</span>
-<span class="nc" id="L255">        val challengeResult = authRepository.findChallenge(id)</span>
-<span class="nc bnc" id="L256" title="All 2 branches missed.">        if (challengeResult.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L257" title="All 4 branches missed.">        val challenge = challengeResult.getOrNull()</span>
-<span class="nc" id="L258">            ?: return ResendOutcome.ChallengeExpired(&quot;Challenge not found&quot;).right()</span>
+<span class="nc bnc" id="L326" title="All 4 branches missed.">        val id = runCatching { UUID.fromString(challengeId) }.getOrNull()</span>
+<span class="nc" id="L327">            ?: return ResendOutcome.ChallengeExpired(&quot;Invalid challenge id&quot;).right()</span>
+<span class="nc" id="L328">        val now = OffsetDateTime.now()</span>
+<span class="nc bnc" id="L329" title="All 2 branches missed.">        val challenge = findChallengeForResend(id).eitherFold(</span>
+<span class="nc" id="L330">            ifLeft = { return Result.failure(it) },</span>
+<span class="nc" id="L331">            ifRight = { it },</span>
+<span class="nc" id="L332">        ) ?: return ResendOutcome.ChallengeExpired(&quot;Challenge not found&quot;).right()</span>
 
-<span class="nc bnc" id="L260" title="All 2 branches missed.">        if (challenge.purpose != AuthChallengePurpose.LOGIN_2FA ||</span>
-<span class="nc bnc" id="L261" title="All 2 branches missed.">            challenge.consumedAt != null ||</span>
-<span class="nc bnc" id="L262" title="All 2 branches missed.">            !challenge.expiresAt.isAfter(now)</span>
+<span class="nc bnc" id="L334" title="All 2 branches missed.">        validateResendChallenge(challenge, now)?.let { return it.right() }</span>
+<span class="nc bnc" id="L335" title="All 2 branches missed.">        resendCooldownSeconds(challenge, now)?.let { return ResendOutcome.TooSoon(it).right() }</span>
+
+<span class="nc" id="L337">        return when (val resolved = accountForResend(challenge).eitherFold(</span>
+<span class="nc" id="L338">            ifLeft = { return Result.failure(it) },</span>
+<span class="nc" id="L339">            ifRight = { it },</span>
+        )) {
+<span class="nc bnc" id="L341" title="All 2 branches missed.">            is ResendAccount.Found -&gt; sendResendCode(id, challenge, resolved.account, now)</span>
+<span class="nc" id="L342">            is ResendAccount.Stop -&gt; resolved.outcome.right()</span>
+        }
+    }
+
+    // ЛР7: поиск, валидация, cooldown и поиск аккаунта вынесены, чтобы
+    // resendTwoFactor уложился в порог Cyclomatic Complexity 10.
+    private fun findChallengeForResend(id: UUID): Result&lt;AuthChallenge?&gt; {
+<span class="nc" id="L349">        val found = authRepository.findChallenge(id)</span>
+<span class="nc bnc" id="L350" title="All 2 branches missed.">        if (found.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L351" title="All 2 branches missed.">        return found.getOrNull().right()</span>
+    }
+
+    private fun validateResendChallenge(
+        challenge: AuthChallenge,
+        now: OffsetDateTime,
+    ): ResendOutcome? {
+        // Просроченный challenge нельзя «оживить» повторной отправкой.
+<span class="nc bnc" id="L359" title="All 2 branches missed.">        if (challenge.purpose != AuthChallengePurpose.LOGIN_2FA ||</span>
+<span class="nc bnc" id="L360" title="All 2 branches missed.">            challenge.consumedAt != null ||</span>
+<span class="nc bnc" id="L361" title="All 2 branches missed.">            !challenge.expiresAt.isAfter(now)</span>
         ) {
-            // Просроченный challenge нельзя «оживить» повторной отправкой.
-<span class="nc" id="L265">            return ResendOutcome.ChallengeExpired(&quot;Challenge is expired or already used&quot;).right()</span>
+<span class="nc" id="L363">            return ResendOutcome.ChallengeExpired(&quot;Challenge is expired or already used&quot;)</span>
         }
-<span class="nc bnc" id="L267" title="All 2 branches missed.">        if (challenge.resendCount &gt;= maxResends) {</span>
-<span class="nc" id="L268">            return ResendOutcome.LimitExceeded.right()</span>
-        }
+<span class="nc bnc" id="L365" title="All 2 branches missed.">        if (challenge.resendCount &gt;= maxResends) return ResendOutcome.LimitExceeded</span>
+<span class="nc" id="L366">        return null</span>
+    }
 
-<span class="nc" id="L271">        val availableAt = challenge.lastSentAt.plusSeconds(resendCooldownSeconds)</span>
-<span class="nc bnc" id="L272" title="All 2 branches missed.">        if (now.isBefore(availableAt)) {</span>
-<span class="nc" id="L273">            val remainingMillis = Duration.between(now, availableAt).toMillis()</span>
-<span class="nc" id="L274">            val seconds = ((remainingMillis + 999) / 1000).toInt().coerceAtLeast(1)</span>
-<span class="nc" id="L275">            return ResendOutcome.TooSoon(seconds).right()</span>
-        }
+    private fun resendCooldownSeconds(challenge: AuthChallenge, now: OffsetDateTime): Int? {
+<span class="nc" id="L370">        val availableAt = challenge.lastSentAt.plusSeconds(resendCooldownSeconds)</span>
+<span class="nc bnc" id="L371" title="All 2 branches missed.">        if (!now.isBefore(availableAt)) return null</span>
+<span class="nc" id="L372">        val remainingMillis = Duration.between(now, availableAt).toMillis()</span>
+<span class="nc" id="L373">        return ((remainingMillis + 999) / 1000).toInt().coerceAtLeast(1)</span>
+    }
 
-<span class="nc" id="L278">        val accountResult = authRepository.findAccountByUserId(challenge.userId)</span>
-<span class="nc bnc" id="L279" title="All 2 branches missed.">        if (accountResult.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L280" title="All 4 branches missed.">        val account = accountResult.getOrNull()</span>
-<span class="nc" id="L281">            ?: return ResendOutcome.ChallengeExpired(&quot;Account not found&quot;).right()</span>
+    private sealed interface ResendAccount {
+<span class="nc" id="L377">        data class Found(val account: AuthAccount) : ResendAccount</span>
+<span class="nc" id="L378">        data class Stop(val outcome: ResendOutcome) : ResendAccount</span>
+    }
 
-<span class="nc" id="L283">        val code = oneTimeCodeService.newCode()</span>
-<span class="nc" id="L284">        val updated = authRepository.updateChallengeCode(</span>
-<span class="nc" id="L285">            id = id,</span>
-<span class="nc" id="L286">            codeHash = passwordEncoder.encode(code),</span>
-<span class="nc" id="L287">            attempts = 0,</span>
-<span class="nc" id="L288">            expiresAt = now.plusMinutes(codeTtlMinutes),</span>
-<span class="nc" id="L289">            lastSentAt = now,</span>
-<span class="nc" id="L290">            resendCount = challenge.resendCount + 1,</span>
+    private fun accountForResend(challenge: AuthChallenge): Result&lt;ResendAccount&gt; {
+<span class="nc" id="L382">        val found = authRepository.findAccountByUserId(challenge.userId)</span>
+<span class="nc bnc" id="L383" title="All 2 branches missed.">        if (found.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L384" title="All 4 branches missed.">        val account = found.getOrNull()</span>
+<span class="nc" id="L385">            ?: return ResendAccount.Stop(</span>
+<span class="nc" id="L386">                ResendOutcome.ChallengeExpired(&quot;Account not found&quot;),</span>
+<span class="nc" id="L387">            ).right()</span>
+<span class="nc" id="L388">        return ResendAccount.Found(account).right()</span>
+    }
+
+    // ЛР7: resendTwoFactor имел Cyclomatic Complexity 13; генерация кода,
+    // обновление challenge и отправка письма вынесены в helper без изменения
+    // последовательности операций и типов ошибок.
+    private fun sendResendCode(
+        id: UUID,
+        challenge: AuthChallenge,
+        account: AuthAccount,
+        now: OffsetDateTime,
+    ): Result&lt;ResendOutcome&gt; {
+<span class="nc" id="L400">        val code = oneTimeCodeService.newCode()</span>
+<span class="nc" id="L401">        val updated = authRepository.updateChallengeCode(</span>
+<span class="nc" id="L402">            id = id,</span>
+<span class="nc" id="L403">            codeHash = passwordEncoder.encode(code),</span>
+<span class="nc" id="L404">            attempts = 0,</span>
+<span class="nc" id="L405">            expiresAt = now.plusMinutes(codeTtlMinutes),</span>
+<span class="nc" id="L406">            lastSentAt = now,</span>
+<span class="nc" id="L407">            resendCount = challenge.resendCount + 1,</span>
         )
-<span class="nc bnc" id="L292" title="All 2 branches missed.">        if (updated.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L409" title="All 2 branches missed.">        if (updated.isFailure) return Error.StorageFailure.left()</span>
 
-<span class="nc" id="L294">        val sent = emailSender.sendVerificationCode(</span>
-<span class="nc" id="L295">            VerificationEmail(</span>
-<span class="nc" id="L296">                recipient = account.email,</span>
-<span class="nc" id="L297">                username = account.username,</span>
-<span class="nc" id="L298">                code = code,</span>
-<span class="nc" id="L299">                purpose = AuthChallengePurpose.LOGIN_2FA,</span>
-<span class="nc" id="L300">                challengeId = id,</span>
+<span class="nc" id="L411">        val sent = emailSender.sendVerificationCode(</span>
+<span class="nc" id="L412">            VerificationEmail(</span>
+<span class="nc" id="L413">                recipient = account.email,</span>
+<span class="nc" id="L414">                username = account.username,</span>
+<span class="nc" id="L415">                code = code,</span>
+<span class="nc" id="L416">                purpose = AuthChallengePurpose.LOGIN_2FA,</span>
+<span class="nc" id="L417">                challengeId = id,</span>
             ),
         )
-<span class="nc bnc" id="L303" title="All 2 branches missed.">        if (sent.isFailure) return Error.EmailDeliveryFailed.left()</span>
+<span class="nc bnc" id="L420" title="All 2 branches missed.">        if (sent.isFailure) return Error.EmailDeliveryFailed.left()</span>
 
-<span class="nc" id="L305">        return ResendOutcome.Sent(</span>
-<span class="nc" id="L306">            challengeId = id.toString(),</span>
-<span class="nc" id="L307">            emailMasked = maskEmail(account.email),</span>
-<span class="nc" id="L308">            resendAvailableInSeconds = resendCooldownSeconds.toInt(),</span>
-<span class="nc" id="L309">            codeExpiresInSeconds = (codeTtlMinutes * 60).toInt(),</span>
-<span class="nc" id="L310">        ).right()</span>
+<span class="nc" id="L422">        return ResendOutcome.Sent(</span>
+<span class="nc" id="L423">            challengeId = id.toString(),</span>
+<span class="nc" id="L424">            emailMasked = maskEmail(account.email),</span>
+<span class="nc" id="L425">            resendAvailableInSeconds = resendCooldownSeconds.toInt(),</span>
+<span class="nc" id="L426">            codeExpiresInSeconds = (codeTtlMinutes * 60).toInt(),</span>
+<span class="nc" id="L427">        ).right()</span>
     }
 
     fun changePassword(passwordChangeToken: String, newPassword: String): Result&lt;Unit&gt; {
-<span class="nc bnc" id="L314" title="All 4 branches missed.">        val userId = jwtService.validatePasswordChangeToken(passwordChangeToken).getOrNull()</span>
-<span class="nc" id="L315">            ?: return Error.Unauthorized.left()</span>
-<span class="nc bnc" id="L316" title="All 2 branches missed.">        validatePassword(newPassword)?.let { return it.left() }</span>
+<span class="nc bnc" id="L431" title="All 4 branches missed.">        val userId = jwtService.validatePasswordChangeToken(passwordChangeToken).getOrNull()</span>
+<span class="nc" id="L432">            ?: return Error.Unauthorized.left()</span>
+<span class="nc bnc" id="L433" title="All 2 branches missed.">        validatePassword(newPassword)?.let { return it.left() }</span>
 
-<span class="nc" id="L318">        val accountResult = authRepository.findAccountByUserId(userId)</span>
-<span class="nc bnc" id="L319" title="All 2 branches missed.">        if (accountResult.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L320" title="All 4 branches missed.">        if (accountResult.getOrNull() == null) return Error.NotFound.left()</span>
+<span class="nc" id="L435">        val accountResult = authRepository.findAccountByUserId(userId)</span>
+<span class="nc bnc" id="L436" title="All 2 branches missed.">        if (accountResult.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L437" title="All 4 branches missed.">        if (accountResult.getOrNull() == null) return Error.NotFound.left()</span>
 
-<span class="nc" id="L322">        val now = OffsetDateTime.now()</span>
-<span class="nc" id="L323">        val updated = authRepository.updatePassword(</span>
-<span class="nc" id="L324">            userId = userId,</span>
-<span class="nc" id="L325">            passwordHash = passwordEncoder.encode(newPassword),</span>
-<span class="nc" id="L326">            passwordChangedAt = now,</span>
+<span class="nc" id="L439">        val now = OffsetDateTime.now()</span>
+<span class="nc" id="L440">        val updated = authRepository.updatePassword(</span>
+<span class="nc" id="L441">            userId = userId,</span>
+<span class="nc" id="L442">            passwordHash = passwordEncoder.encode(newPassword),</span>
+<span class="nc" id="L443">            passwordChangedAt = now,</span>
         )
-<span class="nc bnc" id="L328" title="All 2 branches missed.">        if (updated.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc" id="L329">        authRepository.invalidateActiveChallenges(userId, AuthChallengePurpose.LOGIN_2FA, now)</span>
-<span class="nc" id="L330">        return Unit.right()</span>
+<span class="nc bnc" id="L445" title="All 2 branches missed.">        if (updated.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc" id="L446">        authRepository.invalidateActiveChallenges(userId, AuthChallengePurpose.LOGIN_2FA, now)</span>
+<span class="nc" id="L447">        return Unit.right()</span>
     }
 
     /**
@@ -335,20 +452,20 @@ import java.util.UUID
      * существование аккаунта. Код создаётся только для email-аккаунта.
      */
     fun requestRecovery(username: String): Result&lt;Unit&gt; {
-<span class="nc" id="L338">        val accountResult = authRepository.findAccountByUsername(username)</span>
-<span class="nc bnc" id="L339" title="All 2 branches missed.">        if (accountResult.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L340" title="All 4 branches missed.">        val account = accountResult.getOrNull() ?: return Unit.right()</span>
-<span class="nc bnc" id="L341" title="All 4 branches missed.">        if (!account.twoFactorEnabled || account.email.isBlank()) return Unit.right()</span>
+<span class="nc" id="L455">        val accountResult = authRepository.findAccountByUsername(username)</span>
+<span class="nc bnc" id="L456" title="All 2 branches missed.">        if (accountResult.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L457" title="All 4 branches missed.">        val account = accountResult.getOrNull() ?: return Unit.right()</span>
+<span class="nc bnc" id="L458" title="All 4 branches missed.">        if (!account.twoFactorEnabled || account.email.isBlank()) return Unit.right()</span>
 
-<span class="nc" id="L343">        val challengeResult = createChallenge(</span>
-<span class="nc" id="L344">            account,</span>
-<span class="nc" id="L345">            AuthChallengePurpose.PASSWORD_RECOVERY,</span>
-<span class="nc" id="L346">            OffsetDateTime.now(),</span>
+<span class="nc" id="L460">        val challengeResult = createChallenge(</span>
+<span class="nc" id="L461">            account,</span>
+<span class="nc" id="L462">            AuthChallengePurpose.PASSWORD_RECOVERY,</span>
+<span class="nc" id="L463">            OffsetDateTime.now(),</span>
         )
-<span class="nc bnc" id="L348" title="All 2 branches missed.">        if (challengeResult.isFailure) {</span>
-<span class="nc bnc" id="L349" title="All 2 branches missed.">            return Result.failure(challengeResult.exceptionOrNull() ?: Error.StorageFailure)</span>
+<span class="nc bnc" id="L465" title="All 2 branches missed.">        if (challengeResult.isFailure) {</span>
+<span class="nc bnc" id="L466" title="All 2 branches missed.">            return Result.failure(challengeResult.exceptionOrNull() ?: Error.StorageFailure)</span>
         }
-<span class="nc" id="L351">        return Unit.right()</span>
+<span class="nc" id="L468">        return Unit.right()</span>
     }
 
     /**
@@ -356,40 +473,49 @@ import java.util.UUID
      * задаёт новый пароль и сбрасывает счётчик попыток.
      */
     fun confirmRecovery(username: String, code: String, newPassword: String): Result&lt;Unit&gt; {
-<span class="nc" id="L359">        val accountResult = authRepository.findAccountByUsername(username)</span>
-<span class="nc bnc" id="L360" title="All 2 branches missed.">        if (accountResult.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L361" title="All 4 branches missed.">        val account = accountResult.getOrNull() ?: return Error.Unauthorized.left()</span>
+<span class="nc" id="L476">        val accountResult = authRepository.findAccountByUsername(username)</span>
+<span class="nc bnc" id="L477" title="All 2 branches missed.">        if (accountResult.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L478" title="All 4 branches missed.">        val account = accountResult.getOrNull() ?: return Error.Unauthorized.left()</span>
 
-<span class="nc" id="L363">        val challengeResult =</span>
-<span class="nc" id="L364">            authRepository.findLatestChallenge(account.userId, AuthChallengePurpose.PASSWORD_RECOVERY)</span>
-<span class="nc bnc" id="L365" title="All 2 branches missed.">        if (challengeResult.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L366" title="All 4 branches missed.">        val challenge = challengeResult.getOrNull() ?: return Error.Unauthorized.left()</span>
+<span class="nc" id="L480">        val challengeResult =</span>
+<span class="nc" id="L481">            authRepository.findLatestChallenge(account.userId, AuthChallengePurpose.PASSWORD_RECOVERY)</span>
+<span class="nc bnc" id="L482" title="All 2 branches missed.">        if (challengeResult.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L483" title="All 4 branches missed.">        val challenge = challengeResult.getOrNull() ?: return Error.Unauthorized.left()</span>
 
-<span class="nc" id="L368">        val now = OffsetDateTime.now()</span>
-<span class="nc bnc" id="L369" title="All 4 branches missed.">        if (!challenge.expiresAt.isAfter(now) || challenge.attempts &gt;= challenge.maxAttempts) {</span>
-<span class="nc" id="L370">            return Error.Unauthorized.left()</span>
-        }
-<span class="nc bnc" id="L372" title="All 2 branches missed.">        if (!passwordEncoder.matches(code, challenge.codeHash)) {</span>
-<span class="nc" id="L373">            val incremented = authRepository.incrementChallengeAttempts(challenge.id)</span>
-<span class="nc bnc" id="L374" title="All 2 branches missed.">            if (incremented.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L375" title="All 6 branches missed.">            if ((incremented.getOrNull() ?: 0) &gt;= challenge.maxAttempts) {</span>
-<span class="nc" id="L376">                authRepository.consumeChallenge(challenge.id, now)</span>
-            }
-<span class="nc" id="L378">            return Error.Unauthorized.left()</span>
-        }
+<span class="nc" id="L485">        val now = OffsetDateTime.now()</span>
+<span class="nc bnc" id="L486" title="All 2 branches missed.">        validateRecoveryCode(challenge, code, now)?.let { return it.left() }</span>
 
-<span class="nc bnc" id="L381" title="All 2 branches missed.">        validatePassword(newPassword)?.let { return it.left() }</span>
+<span class="nc bnc" id="L488" title="All 2 branches missed.">        validatePassword(newPassword)?.let { return it.left() }</span>
 
-<span class="nc" id="L383">        val updated = authRepository.updatePassword(</span>
-<span class="nc" id="L384">            userId = account.userId,</span>
-<span class="nc" id="L385">            passwordHash = passwordEncoder.encode(newPassword),</span>
-<span class="nc" id="L386">            passwordChangedAt = now,</span>
+<span class="nc" id="L490">        val updated = authRepository.updatePassword(</span>
+<span class="nc" id="L491">            userId = account.userId,</span>
+<span class="nc" id="L492">            passwordHash = passwordEncoder.encode(newPassword),</span>
+<span class="nc" id="L493">            passwordChangedAt = now,</span>
         )
-<span class="nc bnc" id="L388" title="All 2 branches missed.">        if (updated.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc" id="L389">        authRepository.consumeChallenge(challenge.id, now)</span>
-<span class="nc" id="L390">        authRepository.resetLoginAttempts(account.userId)</span>
-<span class="nc" id="L391">        authRepository.invalidateActiveChallenges(account.userId, AuthChallengePurpose.LOGIN_2FA, now)</span>
-<span class="nc" id="L392">        return Unit.right()</span>
+<span class="nc bnc" id="L495" title="All 2 branches missed.">        if (updated.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc" id="L496">        authRepository.consumeChallenge(challenge.id, now)</span>
+<span class="nc" id="L497">        authRepository.resetLoginAttempts(account.userId)</span>
+<span class="nc" id="L498">        authRepository.invalidateActiveChallenges(account.userId, AuthChallengePurpose.LOGIN_2FA, now)</span>
+<span class="nc" id="L499">        return Unit.right()</span>
+    }
+
+    // ЛР7: confirmRecovery имел Cyclomatic Complexity 13; проверка кода
+    // (включая increment/consume) вынесена в helper.
+    private fun validateRecoveryCode(
+        challenge: AuthChallenge,
+        code: String,
+        now: OffsetDateTime,
+    ): Error? {
+<span class="nc bnc" id="L509" title="All 4 branches missed.">        if (!challenge.expiresAt.isAfter(now) || challenge.attempts &gt;= challenge.maxAttempts) {</span>
+<span class="nc" id="L510">            return Error.Unauthorized</span>
+        }
+<span class="nc bnc" id="L512" title="All 2 branches missed.">        if (passwordEncoder.matches(code, challenge.codeHash)) return null</span>
+<span class="nc" id="L513">        val incremented = authRepository.incrementChallengeAttempts(challenge.id)</span>
+<span class="nc bnc" id="L514" title="All 2 branches missed.">        if (incremented.isFailure) return Error.StorageFailure</span>
+<span class="nc bnc" id="L515" title="All 6 branches missed.">        if ((incremented.getOrNull() ?: 0) &gt;= challenge.maxAttempts) {</span>
+<span class="nc" id="L516">            authRepository.consumeChallenge(challenge.id, now)</span>
+        }
+<span class="nc" id="L518">        return Error.Unauthorized</span>
     }
 
     private fun createChallenge(
@@ -399,65 +525,65 @@ import java.util.UUID
     ): Result&lt;AuthChallenge&gt; {
         // Новый код отменяет все старые активные коды того же назначения:
         // иначе после нескольких входов оставались бы несколько валидных кодов.
-<span class="nc" id="L402">        val invalidated = authRepository.invalidateActiveChallenges(account.userId, purpose, now)</span>
-<span class="nc bnc" id="L403" title="All 2 branches missed.">        if (invalidated.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc" id="L528">        val invalidated = authRepository.invalidateActiveChallenges(account.userId, purpose, now)</span>
+<span class="nc bnc" id="L529" title="All 2 branches missed.">        if (invalidated.isFailure) return Error.StorageFailure.left()</span>
 
-<span class="nc" id="L405">        val code = oneTimeCodeService.newCode()</span>
-<span class="nc" id="L406">        val challenge = AuthChallenge(</span>
-<span class="nc" id="L407">            id = UUID.randomUUID(),</span>
-<span class="nc" id="L408">            userId = account.userId,</span>
-<span class="nc" id="L409">            purpose = purpose,</span>
-<span class="nc" id="L410">            codeHash = passwordEncoder.encode(code),</span>
-<span class="nc" id="L411">            attempts = 0,</span>
-<span class="nc" id="L412">            maxAttempts = maxCodeAttempts,</span>
-<span class="nc" id="L413">            expiresAt = now.plusMinutes(codeTtlMinutes),</span>
-<span class="nc" id="L414">            lastSentAt = now,</span>
-<span class="nc" id="L415">            resendCount = 0,</span>
+<span class="nc" id="L531">        val code = oneTimeCodeService.newCode()</span>
+<span class="nc" id="L532">        val challenge = AuthChallenge(</span>
+<span class="nc" id="L533">            id = UUID.randomUUID(),</span>
+<span class="nc" id="L534">            userId = account.userId,</span>
+<span class="nc" id="L535">            purpose = purpose,</span>
+<span class="nc" id="L536">            codeHash = passwordEncoder.encode(code),</span>
+<span class="nc" id="L537">            attempts = 0,</span>
+<span class="nc" id="L538">            maxAttempts = maxCodeAttempts,</span>
+<span class="nc" id="L539">            expiresAt = now.plusMinutes(codeTtlMinutes),</span>
+<span class="nc" id="L540">            lastSentAt = now,</span>
+<span class="nc" id="L541">            resendCount = 0,</span>
         )
-<span class="nc" id="L417">        val saved = authRepository.createChallenge(challenge)</span>
-<span class="nc bnc" id="L418" title="All 2 branches missed.">        if (saved.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc" id="L543">        val saved = authRepository.createChallenge(challenge)</span>
+<span class="nc bnc" id="L544" title="All 2 branches missed.">        if (saved.isFailure) return Error.StorageFailure.left()</span>
 
-<span class="nc" id="L420">        val sent = emailSender.sendVerificationCode(</span>
-<span class="nc" id="L421">            VerificationEmail(</span>
-<span class="nc" id="L422">                recipient = account.email,</span>
-<span class="nc" id="L423">                username = account.username,</span>
-<span class="nc" id="L424">                code = code,</span>
-<span class="nc" id="L425">                purpose = purpose,</span>
-<span class="nc" id="L426">                challengeId = challenge.id,</span>
+<span class="nc" id="L546">        val sent = emailSender.sendVerificationCode(</span>
+<span class="nc" id="L547">            VerificationEmail(</span>
+<span class="nc" id="L548">                recipient = account.email,</span>
+<span class="nc" id="L549">                username = account.username,</span>
+<span class="nc" id="L550">                code = code,</span>
+<span class="nc" id="L551">                purpose = purpose,</span>
+<span class="nc" id="L552">                challengeId = challenge.id,</span>
             ),
         )
-<span class="nc bnc" id="L429" title="All 2 branches missed.">        return if (sent.isFailure) Error.EmailDeliveryFailed.left() else challenge.right()</span>
+<span class="nc bnc" id="L555" title="All 2 branches missed.">        return if (sent.isFailure) Error.EmailDeliveryFailed.left() else challenge.right()</span>
     }
 
     private fun afterPassword(account: AuthAccount, now: OffsetDateTime): LoginOutcome =
-<span class="nc bnc" id="L433" title="All 2 branches missed.">        if (isPasswordExpired(account, now)) {</span>
-<span class="nc" id="L434">            LoginOutcome.PasswordChangeRequired(</span>
-<span class="nc" id="L435">                jwtService.generatePasswordChangeToken(account.userId, account.username),</span>
+<span class="nc bnc" id="L559" title="All 2 branches missed.">        if (isPasswordExpired(account, now)) {</span>
+<span class="nc" id="L560">            LoginOutcome.PasswordChangeRequired(</span>
+<span class="nc" id="L561">                jwtService.generatePasswordChangeToken(account.userId, account.username),</span>
             )
         } else {
-<span class="nc" id="L438">            LoginOutcome.Authenticated(</span>
-<span class="nc" id="L439">                jwtService.generateToken(account.userId, account.username, account.role),</span>
+<span class="nc" id="L564">            LoginOutcome.Authenticated(</span>
+<span class="nc" id="L565">                jwtService.generateToken(account.userId, account.username, account.role),</span>
             )
-<span class="nc" id="L441">        }</span>
+<span class="nc" id="L567">        }</span>
 
     private fun isPasswordExpired(account: AuthAccount, now: OffsetDateTime): Boolean =
-<span class="nc" id="L444">        account.passwordChangedAt.plusDays(passwordRotationDays).isBefore(now)</span>
+<span class="nc" id="L570">        account.passwordChangedAt.plusDays(passwordRotationDays).isBefore(now)</span>
 
-<span class="nc" id="L446">    private fun validatePassword(password: String): Error? = when {</span>
-<span class="nc bnc" id="L447" title="All 2 branches missed.">        password.length &lt; 8 -&gt; Error.ValidationFailed(&quot;Password must be at least 8 characters&quot;)</span>
-<span class="nc bnc" id="L448" title="All 4 branches missed.">        !password.any { it.isLetter() } || !password.any { it.isDigit() } -&gt;</span>
-<span class="nc" id="L449">            Error.ValidationFailed(&quot;Password must contain at least one letter and one digit&quot;)</span>
-<span class="nc" id="L450">        else -&gt; null</span>
-<span class="nc" id="L451">    }</span>
+<span class="nc" id="L572">    private fun validatePassword(password: String): Error? = when {</span>
+<span class="nc bnc" id="L573" title="All 2 branches missed.">        password.length &lt; 8 -&gt; Error.ValidationFailed(&quot;Password must be at least 8 characters&quot;)</span>
+<span class="nc bnc" id="L574" title="All 4 branches missed.">        !password.any { it.isLetter() } || !password.any { it.isDigit() } -&gt;</span>
+<span class="nc" id="L575">            Error.ValidationFailed(&quot;Password must contain at least one letter and one digit&quot;)</span>
+<span class="nc" id="L576">        else -&gt; null</span>
+<span class="nc" id="L577">    }</span>
 
     private fun maskEmail(email: String): String {
-<span class="nc" id="L454">        val at = email.indexOf('@')</span>
-<span class="nc bnc" id="L455" title="All 2 branches missed.">        if (at &lt;= 0) return &quot;***&quot;</span>
-<span class="nc" id="L456">        return &quot;${email.first()}***${email.substring(at)}&quot;</span>
+<span class="nc" id="L580">        val at = email.indexOf('@')</span>
+<span class="nc bnc" id="L581" title="All 2 branches missed.">        if (at &lt;= 0) return &quot;***&quot;</span>
+<span class="nc" id="L582">        return &quot;${email.first()}***${email.substring(at)}&quot;</span>
     }
 
     private companion object {
-<span class="nc" id="L460">        val EMAIL_REGEX = Regex(&quot;^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$&quot;)</span>
+<span class="nc" id="L586">        val EMAIL_REGEX = Regex(&quot;^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$&quot;)</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

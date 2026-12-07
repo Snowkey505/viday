@@ -43,90 +43,97 @@ fun VidayBottomNavigationBar(
 <span class="nc" id="L43">        tonalElevation = 0.dp</span>
 <span class="nc" id="L44">    ) {</span>
 <span class="nc" id="L45">        items.forEach { (destination, title) -&gt;</span>
-<span class="nc" id="L46">            val isSelected = when (destination) {</span>
-<span class="nc bnc" id="L47" title="All 8 branches missed.">                Navigation.VIDEOS -&gt; currentDestination?.route?.startsWith(&quot;videos/&quot;) == true</span>
-<span class="nc bnc" id="L48" title="All 2 branches missed.">                else -&gt; currentDestination?.route == destination.route</span>
-            }
+<span class="nc" id="L46">            val isSelected = isDestinationSelected(destination, currentDestination)</span>
 
-<span class="nc" id="L51">            NavigationBarItem(</span>
-<span class="nc" id="L52">                modifier = Modifier.height(40.dp),</span>
-<span class="nc" id="L53">                selected = isSelected,</span>
-<span class="nc" id="L54">                onClick = {</span>
-<span class="nc bnc" id="L55" title="All 2 branches missed.">                    if (!isSelected) {</span>
-<span class="nc bnc" id="L56" title="All 3 branches missed.">                        when (destination) {</span>
-                            Navigation.VIDEOS -&gt; {
-<span class="nc" id="L58">                                val route = Navigation.createVideosRoute(</span>
-<span class="nc" id="L59">                                    userId = userId,</span>
-<span class="nc" id="L60">                                    playlistId = playlistId</span>
-                                )
-<span class="nc" id="L62">                                navController.navigate(route) {</span>
-<span class="nc" id="L63">                                    popUpTo(navController.graph.startDestinationId) {</span>
-<span class="nc" id="L64">                                        saveState = true</span>
-<span class="nc" id="L65">                                    }</span>
-<span class="nc" id="L66">                                    launchSingleTop = true</span>
-<span class="nc" id="L67">                                    restoreState = true</span>
-<span class="nc" id="L68">                                }</span>
-                            }
-                            Navigation.PLAYLISTS -&gt; {
-<span class="nc" id="L71">                                navController.navigate(Navigation.createPlaylistsRoute(userId))</span>
-                            }
-                            else -&gt; {
-<span class="nc" id="L74">                                navController.navigate(destination.route) {</span>
-<span class="nc" id="L75">                                    popUpTo(navController.graph.startDestinationId) {</span>
-<span class="nc" id="L76">                                        saveState = true</span>
-<span class="nc" id="L77">                                    }</span>
-<span class="nc" id="L78">                                    launchSingleTop = true</span>
-<span class="nc" id="L79">                                    restoreState = true</span>
-<span class="nc" id="L80">                                }</span>
-                            }
-                        }
-                    }
-<span class="nc" id="L84">                },</span>
-<span class="nc" id="L85">                icon = {</span>
-<span class="nc" id="L86">                    Icon(</span>
-<span class="nc bnc" id="L87" title="All 3 branches missed.">                        imageVector = when (destination) {</span>
-<span class="nc" id="L88">                            Navigation.PLAYLISTS -&gt; Icons.AutoMirrored.Filled.PlaylistPlay</span>
-<span class="nc" id="L89">                            Navigation.PROFILE -&gt; Icons.Default.AccountCircle</span>
-<span class="nc" id="L90">                            else -&gt; Icons.Default.Home</span>
-                        },
-<span class="nc" id="L92">                        modifier = Modifier.size(30.dp),</span>
-<span class="nc" id="L93">                        contentDescription = title,</span>
-<span class="nc bnc" id="L94" title="All 2 branches missed.">                        tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground</span>
+<span class="nc" id="L48">            NavigationBarItem(</span>
+<span class="nc" id="L49">                modifier = Modifier.height(40.dp),</span>
+<span class="nc" id="L50">                selected = isSelected,</span>
+<span class="nc" id="L51">                onClick = {</span>
+<span class="nc bnc" id="L52" title="All 2 branches missed.">                    if (!isSelected) navigateTo(destination, navController, userId, playlistId)</span>
+<span class="nc" id="L53">                },</span>
+<span class="nc" id="L54">                icon = {</span>
+<span class="nc" id="L55">                    Icon(</span>
+<span class="nc" id="L56">                        imageVector = navigationIcon(destination),</span>
+<span class="nc" id="L57">                        modifier = Modifier.size(30.dp),</span>
+<span class="nc" id="L58">                        contentDescription = title,</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">                        tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground</span>
                     )
-<span class="nc" id="L96">                },</span>
-<span class="nc" id="L97">                colors = NavigationBarItemDefaults.colors(</span>
-<span class="nc" id="L98">                    selectedIconColor = MaterialTheme.colorScheme.primary,</span>
-<span class="nc" id="L99">                    selectedTextColor = MaterialTheme.colorScheme.primary,</span>
-<span class="nc" id="L100">                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,</span>
-<span class="nc" id="L101">                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,</span>
-<span class="nc" id="L102">                    indicatorColor = Color.Transparent</span>
+<span class="nc" id="L61">                },</span>
+<span class="nc" id="L62">                colors = NavigationBarItemDefaults.colors(</span>
+<span class="nc" id="L63">                    selectedIconColor = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L64">                    selectedTextColor = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L65">                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="nc" id="L66">                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="nc" id="L67">                    indicatorColor = Color.Transparent</span>
                 ),
-<span class="nc" id="L104">                interactionSource = remember { MutableInteractionSource() },</span>
-<span class="nc" id="L105">                alwaysShowLabel = true</span>
+<span class="nc" id="L69">                interactionSource = remember { MutableInteractionSource() },</span>
+<span class="nc" id="L70">                alwaysShowLabel = true</span>
             )
-<span class="nc" id="L107">        }</span>
-<span class="nc" id="L108">    }</span>
-<span class="nc" id="L109">}</span>
+<span class="nc" id="L72">        }</span>
+<span class="nc" id="L73">    }</span>
+<span class="nc" id="L74">}</span>
+
+// ЛР7: вычисление выбранной вкладки, навигация и иконка вынесены в
+//небольшие helper'ы — у composable была Cyclomatic Complexity 12.
+private fun isDestinationSelected(
+    destination: Navigation,
+    currentDestination: NavDestination?,
+<span class="nc" id="L81">): Boolean = when (destination) {</span>
+<span class="nc bnc" id="L82" title="All 8 branches missed.">    Navigation.VIDEOS -&gt; currentDestination?.route?.startsWith(&quot;videos/&quot;) == true</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">    else -&gt; currentDestination?.route == destination.route</span>
+<span class="nc" id="L84">}</span>
+
+private fun navigateTo(
+    destination: Navigation,
+    navController: NavController,
+    userId: Long?,
+    playlistId: Long?,
+) {
+<span class="nc bnc" id="L92" title="All 3 branches missed.">    when (destination) {</span>
+        Navigation.VIDEOS -&gt; {
+<span class="nc" id="L94">            val route = Navigation.createVideosRoute(userId = userId, playlistId = playlistId)</span>
+<span class="nc" id="L95">            navController.navigate(route) {</span>
+<span class="nc" id="L96">                popUpTo(navController.graph.startDestinationId) { saveState = true }</span>
+<span class="nc" id="L97">                launchSingleTop = true</span>
+<span class="nc" id="L98">                restoreState = true</span>
+<span class="nc" id="L99">            }</span>
+        }
+<span class="nc" id="L101">        Navigation.PLAYLISTS -&gt; navController.navigate(Navigation.createPlaylistsRoute(userId))</span>
+        else -&gt; {
+<span class="nc" id="L103">            navController.navigate(destination.route) {</span>
+<span class="nc" id="L104">                popUpTo(navController.graph.startDestinationId) { saveState = true }</span>
+<span class="nc" id="L105">                launchSingleTop = true</span>
+<span class="nc" id="L106">                restoreState = true</span>
+<span class="nc" id="L107">            }</span>
+        }
+    }
+<span class="nc" id="L110">}</span>
+
+<span class="nc bnc" id="L112" title="All 3 branches missed.">private fun navigationIcon(destination: Navigation) = when (destination) {</span>
+<span class="nc" id="L113">    Navigation.PLAYLISTS -&gt; Icons.AutoMirrored.Filled.PlaylistPlay</span>
+<span class="nc" id="L114">    Navigation.PROFILE -&gt; Icons.Default.AccountCircle</span>
+<span class="nc" id="L115">    else -&gt; Icons.Default.Home</span>
+<span class="nc" id="L116">}</span>
 
 @Preview
 @Composable
-<span class="nc bnc" id="L113" title="All 4 branches missed.">fun VidayBottomNavigationBarPreview() {</span>
-<span class="nc" id="L114">    VidayTheme(darkTheme = false) {</span>
-<span class="nc" id="L115">        VidayBottomNavigationBar(</span>
-<span class="nc" id="L116">            navController = rememberNavController(),</span>
-<span class="nc" id="L117">            currentDestination = null</span>
+<span class="nc bnc" id="L120" title="All 4 branches missed.">fun VidayBottomNavigationBarPreview() {</span>
+<span class="nc" id="L121">    VidayTheme(darkTheme = false) {</span>
+<span class="nc" id="L122">        VidayBottomNavigationBar(</span>
+<span class="nc" id="L123">            navController = rememberNavController(),</span>
+<span class="nc" id="L124">            currentDestination = null</span>
         )
-<span class="nc" id="L119">    }</span>
-<span class="nc" id="L120">}</span>
+<span class="nc" id="L126">    }</span>
+<span class="nc" id="L127">}</span>
 
 @Preview
 @Composable
-<span class="nc bnc" id="L124" title="All 4 branches missed.">fun VidayBottomNavigationBarPreviewDark() {</span>
-<span class="nc" id="L125">    VidayTheme(darkTheme = true) {</span>
-<span class="nc" id="L126">        VidayBottomNavigationBar(</span>
-<span class="nc" id="L127">            navController = rememberNavController(),</span>
-<span class="nc" id="L128">            currentDestination = null</span>
+<span class="nc bnc" id="L131" title="All 4 branches missed.">fun VidayBottomNavigationBarPreviewDark() {</span>
+<span class="nc" id="L132">    VidayTheme(darkTheme = true) {</span>
+<span class="nc" id="L133">        VidayBottomNavigationBar(</span>
+<span class="nc" id="L134">            navController = rememberNavController(),</span>
+<span class="nc" id="L135">            currentDestination = null</span>
         )
-<span class="nc" id="L130">    }</span>
-<span class="nc" id="L131">}</span>
+<span class="nc" id="L137">    }</span>
+<span class="nc" id="L138">}</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

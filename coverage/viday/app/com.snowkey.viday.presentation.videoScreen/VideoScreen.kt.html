@@ -105,136 +105,104 @@ fun VideoScreen(
 
 <span class="nc bnc" id="L106" title="All 2 branches missed.">    if (isLandscape) {</span>
 <span class="nc" id="L107">        Box(modifier = Modifier.fillMaxSize()) {</span>
-<span class="nc" id="L108">            when (state) {</span>
-<span class="nc bnc" id="L109" title="All 2 branches missed.">                is VideoUiState.Loading -&gt; {</span>
-<span class="nc" id="L110">                    Box(</span>
-<span class="nc" id="L111">                        modifier = Modifier.fillMaxSize(),</span>
-<span class="nc" id="L112">                        contentAlignment = Alignment.Center</span>
-                    ) {
-<span class="nc" id="L114">                        CircularProgressIndicator()</span>
-<span class="nc" id="L115">                    }</span>
-                }
+<span class="nc bnc" id="L108" title="All 2 branches missed.">            if (!VideoStatePlaceholder(state)) {</span>
 
-<span class="nc bnc" id="L118" title="All 2 branches missed.">                is VideoUiState.Error -&gt; {</span>
-<span class="nc" id="L119">                    val errorState = state as VideoUiState.Error</span>
-<span class="nc" id="L120">                    Box(</span>
-<span class="nc" id="L121">                        modifier = Modifier.fillMaxSize(),</span>
-<span class="nc" id="L122">                        contentAlignment = Alignment.Center</span>
-                    ) {
-<span class="nc" id="L124">                        Column(</span>
-<span class="nc" id="L125">                            horizontalAlignment = Alignment.CenterHorizontally</span>
-                        ) {
-<span class="nc" id="L127">                            Text(</span>
-<span class="nc" id="L128">                                text = stringResource(errorState.messageResId),</span>
-<span class="nc" id="L129">                                color = MaterialTheme.colorScheme.error</span>
-                            )
-<span class="nc" id="L131">                            Spacer(modifier = Modifier.height(16.dp))</span>
-<span class="nc" id="L132">                            Button(onClick = { errorState.onRepeat.invoke() }) {</span>
-<span class="nc" id="L133">                                Text(stringResource(R.string.repeat))</span>
-<span class="nc" id="L134">                            }</span>
-<span class="nc" id="L135">                        }</span>
-<span class="nc" id="L136">                    }</span>
-                }
-
-<span class="nc bnc" id="L139" title="All 2 branches missed.">                is VideoUiState.Done -&gt; {</span>
-<span class="nc bnc" id="L140" title="All 2 branches missed.">                    if (video != null) {</span>
-<span class="nc" id="L141">                        VideoPlayer(</span>
-<span class="nc" id="L142">                            videoUrl = video!!.source,</span>
-<span class="nc" id="L143">                            modifier = Modifier.fillMaxSize(),</span>
-<span class="nc" id="L144">                            isFullscreen = true,</span>
-<span class="nc" id="L145">                            onFullscreenToggle = {</span>
-<span class="nc bnc" id="L146" title="All 2 branches missed.">                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED</span>
-<span class="nc" id="L147">                                navController.popBackStack()</span>
-<span class="nc" id="L148">                            }</span>
+<span class="nc bnc" id="L110" title="All 2 branches missed.">                    if (video != null) {</span>
+<span class="nc" id="L111">                        VideoPlayer(</span>
+<span class="nc" id="L112">                            videoUrl = video!!.source,</span>
+<span class="nc" id="L113">                            modifier = Modifier.fillMaxSize(),</span>
+<span class="nc" id="L114">                            isFullscreen = true,</span>
+<span class="nc" id="L115">                            onFullscreenToggle = {</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED</span>
+<span class="nc" id="L117">                                navController.popBackStack()</span>
+<span class="nc" id="L118">                            }</span>
                         )
                     }
-                }
             }
-<span class="nc" id="L153">        }</span>
-<span class="nc" id="L154">    } else {</span>
-<span class="nc" id="L155">        Scaffold(</span>
-<span class="nc" id="L156">            containerColor = MaterialTheme.colorScheme.surface,</span>
-<span class="nc" id="L157">            contentColor = MaterialTheme.colorScheme.onBackground,</span>
-<span class="nc" id="L158">            topBar = {</span>
-<span class="nc" id="L159">                TopAppBar(</span>
-<span class="nc" id="L160">                    title = {</span>
-<span class="nc" id="L161">                        Text(</span>
-<span class="nc bnc" id="L162" title="All 4 branches missed.">                            text = video?.name ?: stringResource(R.string.video_player),</span>
-<span class="nc" id="L163">                            maxLines = 1,</span>
-<span class="nc" id="L164">                            overflow = TextOverflow.Ellipsis</span>
+<span class="nc" id="L122">        }</span>
+<span class="nc" id="L123">    } else {</span>
+<span class="nc" id="L124">        Scaffold(</span>
+<span class="nc" id="L125">            containerColor = MaterialTheme.colorScheme.surface,</span>
+<span class="nc" id="L126">            contentColor = MaterialTheme.colorScheme.onBackground,</span>
+<span class="nc" id="L127">            topBar = {</span>
+<span class="nc" id="L128">                TopAppBar(</span>
+<span class="nc" id="L129">                    title = {</span>
+<span class="nc" id="L130">                        Text(</span>
+<span class="nc bnc" id="L131" title="All 4 branches missed.">                            text = video?.name ?: stringResource(R.string.video_player),</span>
+<span class="nc" id="L132">                            maxLines = 1,</span>
+<span class="nc" id="L133">                            overflow = TextOverflow.Ellipsis</span>
                         )
-<span class="nc" id="L166">                    },</span>
-<span class="nc" id="L167">                    navigationIcon = {</span>
-<span class="nc" id="L168">                        IconButton(onClick = { navController.popBackStack() }) {</span>
-<span class="nc" id="L169">                            Icon(</span>
-<span class="nc" id="L170">                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,</span>
-<span class="nc" id="L171">                                contentDescription = stringResource(R.string.back)</span>
+<span class="nc" id="L135">                    },</span>
+<span class="nc" id="L136">                    navigationIcon = {</span>
+<span class="nc" id="L137">                        IconButton(onClick = { navController.popBackStack() }) {</span>
+<span class="nc" id="L138">                            Icon(</span>
+<span class="nc" id="L139">                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,</span>
+<span class="nc" id="L140">                                contentDescription = stringResource(R.string.back)</span>
                             )
-<span class="nc" id="L173">                        }</span>
-<span class="nc" id="L174">                    },</span>
-<span class="nc" id="L175">                    colors = TopAppBarDefaults.topAppBarColors(</span>
-<span class="nc" id="L176">                        containerColor = MaterialTheme.colorScheme.surface,</span>
-<span class="nc" id="L177">                        titleContentColor = MaterialTheme.colorScheme.onBackground,</span>
-<span class="nc" id="L178">                        navigationIconContentColor = MaterialTheme.colorScheme.onBackground</span>
+<span class="nc" id="L142">                        }</span>
+<span class="nc" id="L143">                    },</span>
+<span class="nc" id="L144">                    colors = TopAppBarDefaults.topAppBarColors(</span>
+<span class="nc" id="L145">                        containerColor = MaterialTheme.colorScheme.surface,</span>
+<span class="nc" id="L146">                        titleContentColor = MaterialTheme.colorScheme.onBackground,</span>
+<span class="nc" id="L147">                        navigationIconContentColor = MaterialTheme.colorScheme.onBackground</span>
                     )
                 )
-<span class="nc" id="L181">            },</span>
-<span class="nc" id="L182">            snackbarHost = {</span>
-<span class="nc" id="L183">                SnackbarHost(hostState = snackbarHostState)</span>
-<span class="nc" id="L184">            }</span>
-<span class="nc" id="L185">        ) { contentPadding -&gt;</span>
-<span class="nc" id="L186">            Box(</span>
-<span class="nc" id="L187">                modifier = Modifier</span>
-<span class="nc" id="L188">                    .fillMaxSize()</span>
-<span class="nc" id="L189">                    .padding(contentPadding)</span>
+<span class="nc" id="L150">            },</span>
+<span class="nc" id="L151">            snackbarHost = {</span>
+<span class="nc" id="L152">                SnackbarHost(hostState = snackbarHostState)</span>
+<span class="nc" id="L153">            }</span>
+<span class="nc" id="L154">        ) { contentPadding -&gt;</span>
+<span class="nc" id="L155">            Box(</span>
+<span class="nc" id="L156">                modifier = Modifier</span>
+<span class="nc" id="L157">                    .fillMaxSize()</span>
+<span class="nc" id="L158">                    .padding(contentPadding)</span>
             ) {
-<span class="nc" id="L191">                when (state) {</span>
-<span class="nc bnc" id="L192" title="All 2 branches missed.">                    is VideoUiState.Loading -&gt; {</span>
-<span class="nc" id="L193">                        Box(</span>
-<span class="nc" id="L194">                            modifier = Modifier.fillMaxSize(),</span>
-<span class="nc" id="L195">                            contentAlignment = Alignment.Center</span>
-                        ) {
-<span class="nc" id="L197">                            CircularProgressIndicator()</span>
-<span class="nc" id="L198">                        }</span>
-                    }
+<span class="nc bnc" id="L160" title="All 2 branches missed.">                if (!VideoStatePlaceholder(state)) {</span>
 
-<span class="nc bnc" id="L201" title="All 2 branches missed.">                    is VideoUiState.Error -&gt; {</span>
-<span class="nc" id="L202">                        val errorState = state as VideoUiState.Error</span>
-<span class="nc" id="L203">                        Box(</span>
-<span class="nc" id="L204">                            modifier = Modifier.fillMaxSize(),</span>
-<span class="nc" id="L205">                            contentAlignment = Alignment.Center</span>
-                        ) {
-<span class="nc" id="L207">                            Column(</span>
-<span class="nc" id="L208">                                horizontalAlignment = Alignment.CenterHorizontally</span>
-                            ) {
-<span class="nc" id="L210">                                Text(</span>
-<span class="nc" id="L211">                                    text = stringResource(errorState.messageResId),</span>
-<span class="nc" id="L212">                                    color = MaterialTheme.colorScheme.error</span>
-                                )
-<span class="nc" id="L214">                                Spacer(modifier = Modifier.height(16.dp))</span>
-<span class="nc" id="L215">                                Button(onClick = { errorState.onRepeat.invoke() }) {</span>
-<span class="nc" id="L216">                                    Text(stringResource(R.string.repeat))</span>
-<span class="nc" id="L217">                                }</span>
-<span class="nc" id="L218">                            }</span>
-<span class="nc" id="L219">                        }</span>
-                    }
-
-<span class="nc bnc" id="L222" title="All 2 branches missed.">                    is VideoUiState.Done -&gt; {</span>
-<span class="nc bnc" id="L223" title="All 2 branches missed.">                        if (video != null) {</span>
-<span class="nc" id="L224">                            VideoScreenContent(</span>
-<span class="nc" id="L225">                                video = video!!,</span>
-<span class="nc" id="L226">                                userId = userId,</span>
-<span class="nc" id="L227">                                ownerName = owner,</span>
-<span class="nc" id="L228">                                onAddToPlaylist = { showAddToPlaylistDialog = true },</span>
-<span class="nc" id="L229">                                onBack = { navController.popBackStack() }</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">                        if (video != null) {</span>
+<span class="nc" id="L163">                            VideoScreenContent(</span>
+<span class="nc" id="L164">                                video = video!!,</span>
+<span class="nc" id="L165">                                userId = userId,</span>
+<span class="nc" id="L166">                                ownerName = owner,</span>
+<span class="nc" id="L167">                                onAddToPlaylist = { showAddToPlaylistDialog = true },</span>
+<span class="nc" id="L168">                                onBack = { navController.popBackStack() }</span>
                             )
                         }
-                    }
                 }
-<span class="nc" id="L234">            }</span>
-<span class="nc" id="L235">        }</span>
+<span class="nc" id="L172">            }</span>
+<span class="nc" id="L173">        }</span>
     }
-<span class="nc" id="L237">}</span>
+<span class="nc" id="L175">}</span>
+
+// ЛР7: состояния Loading/Error вынесены из VideoScreen (было CC 13).
+// Возвращает true, если состояние уже отрисовано плейсхолдером.
+@Composable
+private fun VideoStatePlaceholder(state: VideoUiState): Boolean {
+<span class="nc" id="L181">    when (state) {</span>
+<span class="nc bnc" id="L182" title="All 2 branches missed.">        is VideoUiState.Loading -&gt; {</span>
+<span class="nc" id="L183">            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {</span>
+<span class="nc" id="L184">                CircularProgressIndicator()</span>
+<span class="nc" id="L185">            }</span>
+<span class="nc" id="L186">            return true</span>
+        }
+<span class="nc bnc" id="L188" title="All 2 branches missed.">        is VideoUiState.Error -&gt; {</span>
+<span class="nc" id="L189">            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {</span>
+<span class="nc" id="L190">                Column(horizontalAlignment = Alignment.CenterHorizontally) {</span>
+<span class="nc" id="L191">                    Text(</span>
+<span class="nc" id="L192">                        text = stringResource(state.messageResId),</span>
+<span class="nc" id="L193">                        color = MaterialTheme.colorScheme.error</span>
+                    )
+<span class="nc" id="L195">                    Spacer(modifier = Modifier.height(16.dp))</span>
+<span class="nc bnc" id="L196" title="All 6 branches missed.">                    Button(onClick = { state.onRepeat.invoke() }) {</span>
+<span class="nc" id="L197">                        Text(stringResource(R.string.repeat))</span>
+<span class="nc" id="L198">                    }</span>
+<span class="nc" id="L199">                }</span>
+<span class="nc" id="L200">            }</span>
+<span class="nc" id="L201">            return true</span>
+        }
+<span class="nc bnc" id="L203" title="All 2 branches missed.">        is VideoUiState.Done -&gt; return false</span>
+    }
+}
 
 @Composable
 fun VideoScreenContent(
@@ -243,41 +211,41 @@ fun VideoScreenContent(
     ownerName: String,
     onAddToPlaylist: () -&gt; Unit,
     onBack: () -&gt; Unit
-<span class="nc bnc" id="L246" title="All 16 branches missed.">) {</span>
-<span class="nc" id="L247">    var isFullscreen by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L248">    val activity = LocalActivity.current</span>
+<span class="nc bnc" id="L214" title="All 16 branches missed.">) {</span>
+<span class="nc" id="L215">    var isFullscreen by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L216">    val activity = LocalActivity.current</span>
 
-<span class="nc" id="L250">    LaunchedEffect(isFullscreen) {</span>
-<span class="nc bnc" id="L251" title="All 2 branches missed.">        if (isFullscreen) {</span>
-<span class="nc bnc" id="L252" title="All 2 branches missed.">            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE</span>
+<span class="nc" id="L218">    LaunchedEffect(isFullscreen) {</span>
+<span class="nc bnc" id="L219" title="All 2 branches missed.">        if (isFullscreen) {</span>
+<span class="nc bnc" id="L220" title="All 2 branches missed.">            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE</span>
         } else {
-<span class="nc bnc" id="L254" title="All 2 branches missed.">            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED</span>
+<span class="nc bnc" id="L222" title="All 2 branches missed.">            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED</span>
         }
-<span class="nc" id="L256">    }</span>
+<span class="nc" id="L224">    }</span>
 
-<span class="nc" id="L258">    LazyColumn(</span>
-<span class="nc" id="L259">        modifier = Modifier</span>
-<span class="nc" id="L260">            .fillMaxSize()</span>
-<span class="nc" id="L261">            .padding(10.dp)</span>
-<span class="nc bnc" id="L262" title="All 6 branches missed.">    ) {</span>
-<span class="nc" id="L263">        item {</span>
-<span class="nc" id="L264">            VideoPlayer(</span>
-<span class="nc" id="L265">                videoUrl = video.source,</span>
-<span class="nc" id="L266">                modifier = Modifier</span>
-<span class="nc" id="L267">                    .fillMaxWidth()</span>
-<span class="nc" id="L268">                    .height(250.dp),</span>
-<span class="nc" id="L269">                isFullscreen = false,</span>
-<span class="nc" id="L270">                onFullscreenToggle = { isFullscreen = true }</span>
+<span class="nc" id="L226">    LazyColumn(</span>
+<span class="nc" id="L227">        modifier = Modifier</span>
+<span class="nc" id="L228">            .fillMaxSize()</span>
+<span class="nc" id="L229">            .padding(10.dp)</span>
+<span class="nc bnc" id="L230" title="All 6 branches missed.">    ) {</span>
+<span class="nc" id="L231">        item {</span>
+<span class="nc" id="L232">            VideoPlayer(</span>
+<span class="nc" id="L233">                videoUrl = video.source,</span>
+<span class="nc" id="L234">                modifier = Modifier</span>
+<span class="nc" id="L235">                    .fillMaxWidth()</span>
+<span class="nc" id="L236">                    .height(250.dp),</span>
+<span class="nc" id="L237">                isFullscreen = false,</span>
+<span class="nc" id="L238">                onFullscreenToggle = { isFullscreen = true }</span>
             )
-<span class="nc" id="L272">        }</span>
+<span class="nc" id="L240">        }</span>
 
-<span class="nc" id="L274">        item {</span>
-<span class="nc" id="L275">            VideoInfo(</span>
-<span class="nc" id="L276">                video = video,</span>
-<span class="nc" id="L277">                username = ownerName,</span>
-<span class="nc" id="L278">                onAddToPlaylist = onAddToPlaylist</span>
+<span class="nc" id="L242">        item {</span>
+<span class="nc" id="L243">            VideoInfo(</span>
+<span class="nc" id="L244">                video = video,</span>
+<span class="nc" id="L245">                username = ownerName,</span>
+<span class="nc" id="L246">                onAddToPlaylist = onAddToPlaylist</span>
             )
-<span class="nc" id="L280">        }</span>
-<span class="nc" id="L281">    }</span>
-<span class="nc" id="L282">}</span>
+<span class="nc" id="L248">        }</span>
+<span class="nc" id="L249">    }</span>
+<span class="nc" id="L250">}</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
