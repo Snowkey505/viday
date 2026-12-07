@@ -31,6 +31,15 @@ subprojects {
         parallel = true
     }
 
+    // ЛР7: жёстко фиксируем jvm-target для detekt. По умолчанию плагин берёт
+    // версию JVM, на которой запущен Gradle; на раннере CI это JDK 25, а
+    // detekt 1.23.8 поддерживает только <= 22 и падает с
+    // "Invalid value (25) passed to --jvm-target". 17 совпадает с toolchain
+    // бэкенда и одинаково работает на любой JDK раннера.
+    tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
+        jvmTarget = "17"
+    }
+
     dependencies {
         // ktlint ruleset в составе detekt — официальный Kotlin code style.
         add("detektPlugins", "io.gitlab.arturbosch.detekt:detekt-formatting:1.23.8")
