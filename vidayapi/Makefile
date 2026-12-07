@@ -1,4 +1,4 @@
-.PHONY: build run run-console clean test test-offline test-fixtures-demo test-integration test-e2e test-bdd coverage allure allure-serve sonar-up sonar-down sonar benchmark-db benchmark-db-copy benchmark benchmark-local benchmark-import benchmark-dashboard grafana-up grafana-down grafana-logs stand-up stand-down stand-reset stand-logs stand-ps app-up app-down reset-test-db e2e-curl traffic-demo e2e-traffic wireshark ci-runner loadtest loadtest-all loadtest-fail loadtest-matrix loadtest-import loadtest-dashboard lr6 lr6-scenario lr6-matrix free-api-port run-lr5
+.PHONY: build run run-console clean test test-offline test-fixtures-demo test-integration test-e2e test-bdd coverage allure allure-serve sonar-up sonar-down sonar benchmark-db benchmark-db-copy benchmark benchmark-local benchmark-import benchmark-dashboard grafana-up grafana-down grafana-logs stand-up stand-down stand-reset stand-logs stand-ps app-up app-down reset-test-db e2e-curl traffic-demo e2e-traffic wireshark ci-runner loadtest loadtest-all loadtest-fail loadtest-matrix loadtest-import loadtest-dashboard lr6 lr6-scenario lr6-matrix lr6-dashboard free-api-port run-lr5
 
 build:
 	cd docker && make build && cd .. && ./gradlew build
@@ -239,6 +239,7 @@ loadtest-import:
 
 loadtest-dashboard:
 	python3 scripts/generate-loadtest-dashboard.py
+	python3 scripts/generate-lr6-dashboard.py
 	./scripts/setup-grafana-dashboard.sh
 
 # ---- ЛР6: трассировка OpenTelemetry и сравнение ресурсов ----
@@ -277,6 +278,12 @@ lr6-matrix:
 	SCENARIOS="$(if $(SCENARIOS),$(SCENARIOS),smoke,ramp,stress,soak,soak-10pct,soak-20pct)" \
 	./scripts/run-lr6-matrix.sh
 
+# Перегенерировать дашборд ЛР6 и импортировать все дашборды в Grafana.
+# Тесты не запускаются: используются уже импортированные в PostgreSQL прогоны.
+lr6-dashboard:
+	python3 scripts/generate-lr6-dashboard.py
+	./scripts/setup-grafana-dashboard.sh
+
 # ---- ЛР3: Grafana (отчёт и все графики перенесены в Grafana) ----
 grafana-up:
 	docker network inspect viday_loadtest_net >/dev/null 2>&1 || docker network create viday_loadtest_net
@@ -286,6 +293,7 @@ grafana-up:
 	@echo "  ЛР3:        http://localhost:3000/d/benchmark-lr3"
 	@echo "  ЛР4 auth:   http://localhost:3000/d/loadtest-lr4-auth"
 	@echo "  ЛР4 public: http://localhost:3000/d/loadtest-lr4-public"
+	@echo "  ЛР6:        http://localhost:3000/d/loadtest-lr6"
 
 grafana-down:
 	docker compose -f docker/docker-compose.grafana.yml down

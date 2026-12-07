@@ -15,7 +15,7 @@
     "schemaVersion": 39,
     "refresh": "10s",
     "time": {
-      "from": "now-24h",
+      "from": "now-7d",
       "to": "now"
     },
     "timepicker": {
@@ -78,6 +78,16 @@
         "keepTime": false,
         "includeVars": false,
         "tooltip": "Показать текущий/свежий прогон на оси в 2 часа"
+      },
+      {
+        "title": "Последние 24 часа (LIVE)",
+        "url": "/d/loadtest-lr4-public?from=now-24h&to=now",
+        "type": "link",
+        "icon": "clock",
+        "targetBlank": false,
+        "keepTime": false,
+        "includeVars": false,
+        "tooltip": "Вернуть окно 24 часа для live-графиков"
       },
       {
         "title": "Весь архив (90 дней)",
@@ -150,7 +160,7 @@
             "showLineNumbers": false,
             "showMiniMap": false
           },
-          "content": "## ЛР4: нагрузочное тестирование vidayapi — `WORKLOAD=public`\n\n**Эта доска содержит только прогоны `public`.** Сценарий: public: feed → video_detail → live_streams (без логина и записи).\nПрогоны другого сценария — на отдельной доске\n[`loadtest-lr4-auth`](/d/loadtest-lr4-auth), чтобы auth и\npublic не смешивались на одной оси X.\n\nКаждый прогон использует отдельные образы приложения и генератора, чистый том\nPostgreSQL и детерминированный сид. Нагрузку создаёт собственный Kotlin-генератор:\n**корутины + собственный диспетчер с фиксированным пулом потоков**. Параметры железа,\nкорутин и потоков показаны в структурированных таблицах выбранного прогона.\n\n**Переключатели сверху — только два:** **«Тип прогона»** (ramp / stress / soak /\nsoak-errors / smoke) и **«Прогон»**. Тип прогона фильтрует список прогонов и\nадаптивную таблицу деталей; все графики ниже общие, потому что VU/RPS, задержки,\nотказы, ресурсы и JVM нужны любому сценарию. Панелей «для другого сценария»,\nкоторые всегда пустые, на доске нет.\n\n**Live — первым делом.** Секция `LIVE` читает Prometheus (ресурсы контейнеров,\nActuator и live-метрики Kotlin-генератора) и **не зависит от выбранного прогона**:\nзапустите тест при открытой Grafana — RPS, VU, p95/p99, отказы, CPU и RAM появятся\nв течение 10 с. Когда прогон завершится и импортируется в PostgreSQL, он появится\nв списке «Прогон» (обновление списка — при смене таймпикера или перезагрузке).\n\n**Главный график:** «VU и RPS во времени» — две оси на одном полотне. Именно по нему\nвидно, как рост виртуальных пользователей перестаёт давать прирост запросов, а затем\nначинаются отказы. «Доля отказов в 5-с окне» с порогом 95% показывает падение сервиса:\nнесколько подряд полных окон выше порога — это и есть критерий ранней остановки.\n\n**VU = корутина.** Генератор физически не может поднять больше виртуальных\nпользователей, чем `COROUTINES`; ramp-план автоматически обрезается до этого потолка,\nпоэтому «RAMP_MAX_VUS=300 при COROUTINES=100» даст плато на 100 VU, а не 300.\nГотовый сценарий падения на 1 CPU: `make loadtest-fail` (auth, 100 корутин,\nRAM 256 MiB, ramp 10→100 VU, остановка по 3 окнам ≥95% отказов).\n\n**Почему public не падает на 100 корутинах:** публичные чтения на 1 CPU держат\n~1000–1100 RPS при p95 ~100 мс даже при 100% CPU; замкнутый контур из 100 запросов\nне создаёт очередь в 2 с, поэтому 5xx/timeout не появляются. Для демонстрации отказа\nнужен auth-сценарий с логином и записью — он падает уже на ~40–50 VU.\n\n**Детали сценария** — одна адаптивная таблица: для ramp это ступени\n(lt_ramp_curve: VU → RPS/p95/p99/отказы/стабильность), для stress/soak — фазы\n(lt_phases: baseline → overload → recovery, RPS, перцентили и время восстановления).\nПоэтому таблица всегда заполнена и не зависит от того, какой сценарий выбран.\n\n**Время.** Все ряды построены по реальным таймстемпам (`bucket_ts` / `ts`) и\nфильтруются таймпикером. В таблице «Прогоны в базе» клик по `run_id` открывает этот\nже дашборд с таймпикером ровно на интервале прогона — удобно для коротких\nearly-stopped прогонов.\n\n**Отказ** = 5xx / timeout / обрыв. Инъекции 4xx и бизнес-4xx отказом не считаются.\nРанняя остановка: после 30 с три подряд полных 5-с окна, в каждом ≥20 запросов и\n≥95% отказов (успех ≤5%). CPU нормализован к лимиту контейнера: **100% = все\nдоступные ядра**. Перцентили p50/p95/p99 показаны на логарифмической оси.\n\nСсылки: [ЛР3 — микробенчмарк](/d/benchmark-lr3) ·\n[`loadtest-lr4-auth`](/d/loadtest-lr4-auth) ·\n[отчёт ЛР4](https://github.com/Snowkey505/viday/blob/main/vidayapi/docs/lr4.md) ·\n[гайд](https://github.com/Snowkey505/viday/blob/main/vidayapi/docs/lr4-grafana-guide.md)\n"
+          "content": "## ЛР4: нагрузочное тестирование vidayapi — `WORKLOAD=public`\n\n**Эта доска содержит только прогоны `public`.** Сценарий: public: feed → video_detail → live_streams (без логина и записи).\nПрогоны другого сценария — на отдельной доске\n[`loadtest-lr4-auth`](/d/loadtest-lr4-auth), чтобы auth и\npublic не смешивались на одной оси X.\n\nКаждый прогон использует отдельные образы приложения и генератора, чистый том\nPostgreSQL и детерминированный сид. Нагрузку создаёт собственный Kotlin-генератор:\n**корутины + собственный диспетчер с фиксированным пулом потоков**. Параметры железа,\nкорутин и потоков показаны в структурированных таблицах выбранного прогона.\n\n**Переключатели сверху — только два:** **«Тип прогона»** (ramp / stress / soak /\nsoak-errors / smoke) и **«Прогон»**. Тип прогона фильтрует список прогонов,\nадаптивную таблицу деталей и блок **«Показательные графики сценария»**: для\nramp это ступени (панели не менялись), для stress — фазы, CPU/RAM и время\nвосстановления, для soak/soak-errors — тренд ошибок и ресурсов, для smoke —\nкороткий ряд задержек. Остальные графики (VU/RPS, задержки, отказы, ресурсы, JVM)\nобщие для всех сценариев. Таблица «Все параметры прогона (включая lr6.*)»\nпоказывает трассировку и режим логирования — в том числе для прогонов ЛР6.\n\n**Live — первым делом.** Секция `LIVE` читает Prometheus (ресурсы контейнеров,\nActuator и live-метрики Kotlin-генератора) и **не зависит от выбранного прогона**:\nзапустите тест при открытой Grafana — RPS, VU, p95/p99, отказы, CPU и RAM появятся\nв течение 10 с. Когда прогон завершится и импортируется в PostgreSQL, он появится\nв списке «Прогон» (обновление списка — при смене таймпикера или перезагрузке).\n\n**Главный график:** «VU и RPS во времени» — две оси на одном полотне. Именно по нему\nвидно, как рост виртуальных пользователей перестаёт давать прирост запросов, а затем\nначинаются отказы. «Доля отказов в 5-с окне» с порогом 95% показывает падение сервиса:\nнесколько подряд полных окон выше порога — это и есть критерий ранней остановки.\n\n**VU = корутина.** Генератор физически не может поднять больше виртуальных\nпользователей, чем `COROUTINES`; ramp-план автоматически обрезается до этого потолка,\nпоэтому «RAMP_MAX_VUS=300 при COROUTINES=100» даст плато на 100 VU, а не 300.\nГотовый сценарий падения на 1 CPU: `make loadtest-fail` (auth, 100 корутин,\nRAM 256 MiB, ramp 10→100 VU, остановка по 3 окнам ≥95% отказов).\n\n**Почему public не падает на 100 корутинах:** публичные чтения на 1 CPU держат\n~1000–1100 RPS при p95 ~100 мс даже при 100% CPU; замкнутый контур из 100 запросов\nне создаёт очередь в 2 с, поэтому 5xx/timeout не появляются. Для демонстрации отказа\nнужен auth-сценарий с логином и записью — он падает уже на ~40–50 VU.\n\n**Детали сценария** — одна адаптивная таблица: для ramp это ступени\n(lt_ramp_curve: VU → RPS/p95/p99/отказы/стабильность), для stress/soak — фазы\n(lt_phases: baseline → overload → recovery, RPS, перцентили и время восстановления).\nПоэтому таблица всегда заполнена и не зависит от того, какой сценарий выбран.\n\n**Время.** Все ряды построены по реальным таймстемпам (`bucket_ts` / `ts`) и\nфильтруются таймпикером. В таблице «Прогоны в базе» клик по `run_id` открывает этот\nже дашборд с таймпикером ровно на интервале прогона — удобно для коротких\nearly-stopped прогонов.\n\n**Отказ** = 5xx / timeout / обрыв. Инъекции 4xx и бизнес-4xx отказом не считаются.\nРанняя остановка: после 30 с три подряд полных 5-с окна, в каждом ≥20 запросов и\n≥95% отказов (успех ≤5%). CPU нормализован к лимиту контейнера: **100% = все\nдоступные ядра**. Перцентили p50/p95/p99 показаны на логарифмической оси.\n\nСсылки: [ЛР3 — микробенчмарк](/d/benchmark-lr3) ·\n[`loadtest-lr4-auth`](/d/loadtest-lr4-auth) ·\n[отчёт ЛР4](https://github.com/Snowkey505/viday/blob/main/vidayapi/docs/lr4.md) ·\n[гайд](https://github.com/Snowkey505/viday/blob/main/vidayapi/docs/lr4-grafana-guide.md)\n"
         }
       },
       {
@@ -4229,6 +4239,788 @@
             "showMiniMap": false
           },
           "content": "### Отчёты\n\n- [ЛР3 — микробенчмарк](/d/benchmark-lr3)\n- [Prometheus](http://localhost:9090)\n- Markdown-отчёт: `docs/lr4.md`, результаты: `docs/lr4-results/<run-id>/`\n\n### Что считается ошибкой\n\n- **отказы** — 5xx, timeout, обрыв (входят в error rate SLO);\n- **инъекции 4xx** — намеренно ошибочные операции (10%/20% тесты);\n- **прочие 4xx** — бизнес-ответы сценария (409 «уже подписан» и т.п.).\n"
+        }
+      },
+      {
+        "id": 64,
+        "type": "row",
+        "title": "Показательные графики сценария: stress / soak / soak-errors / smoke",
+        "gridPos": {
+          "h": 1,
+          "w": 24,
+          "x": 0,
+          "y": 178
+        },
+        "collapsed": false,
+        "panels": []
+      },
+      {
+        "id": 65,
+        "type": "timeseries",
+        "title": "Stress: p95/p99 по фазам baseline → overload → recovery",
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 179
+        },
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "benchmark_pg"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "benchmark_pg"
+            },
+            "editorMode": "code",
+            "format": "time_series",
+            "rawQuery": true,
+            "rawSql": "SELECT t.bucket_ts AS \"time\",\n       t.phase AS \"фаза\",\n       round(max(t.p95_ms)::numeric, 1) AS \"p95, мс\",\n       round(max(t.p99_ms)::numeric, 1) AS \"p99, мс\"\nFROM lt_timeseries t\nWHERE t.run_id = (SELECT COALESCE((SELECT run_id FROM lt_runs WHERE run_id = NULLIF('$run', '') AND scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public'), (SELECT run_id FROM lt_runs WHERE scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public' ORDER BY started_at DESC LIMIT 1))) AND $__timeFilter(t.bucket_ts)\n  AND operation = 'all' AND '$scenario' = 'stress'\nGROUP BY 1, 2\nORDER BY 1",
+            "maxDataPoints": 4000
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "custom": {
+              "drawStyle": "line",
+              "lineInterpolation": "linear",
+              "lineWidth": 1,
+              "fillOpacity": 12,
+              "gradientMode": "none",
+              "spanNulls": true,
+              "showPoints": "never",
+              "pointSize": 3,
+              "stacking": {
+                "mode": "none",
+                "group": "A"
+              },
+              "axisPlacement": "auto",
+              "axisLabel": "мс",
+              "axisColorMode": "text",
+              "scaleDistribution": {
+                "type": "linear"
+              },
+              "hideFrom": {
+                "legend": false,
+                "tooltip": false,
+                "viz": false
+              }
+            },
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                }
+              ]
+            },
+            "unit": "ms",
+            "decimals": 1
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "showLegend": true,
+            "displayMode": "list",
+            "placement": "bottom",
+            "calcs": []
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "none"
+          }
+        }
+      },
+      {
+        "id": 66,
+        "type": "timeseries",
+        "title": "Stress: CPU и RAM API во времени (насыщение и восстановление)",
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 179
+        },
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "benchmark_pg"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "benchmark_pg"
+            },
+            "editorMode": "code",
+            "format": "time_series",
+            "rawQuery": true,
+            "rawSql": "SELECT s.ts AS \"time\",\n       round(avg(s.cpu_pct) FILTER (WHERE s.component = 'api')::numeric, 2) AS \"CPU API, %\",\n       round((avg(s.ram_bytes) FILTER (WHERE s.component = 'api') / 1048576.0)::numeric, 1)\n         AS \"RAM API, MiB\"\nFROM lt_resource_samples s\nWHERE s.run_id = (SELECT COALESCE((SELECT run_id FROM lt_runs WHERE run_id = NULLIF('$run', '') AND scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public'), (SELECT run_id FROM lt_runs WHERE scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public' ORDER BY started_at DESC LIMIT 1))) AND $__timeFilter(s.ts) AND '$scenario' = 'stress'\nGROUP BY 1\nORDER BY 1",
+            "maxDataPoints": 4000
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "custom": {
+              "drawStyle": "line",
+              "lineInterpolation": "linear",
+              "lineWidth": 1,
+              "fillOpacity": 12,
+              "gradientMode": "none",
+              "spanNulls": true,
+              "showPoints": "never",
+              "pointSize": 3,
+              "stacking": {
+                "mode": "none",
+                "group": "A"
+              },
+              "axisPlacement": "auto",
+              "axisLabel": "%",
+              "axisColorMode": "text",
+              "scaleDistribution": {
+                "type": "linear"
+              },
+              "hideFrom": {
+                "legend": false,
+                "tooltip": false,
+                "viz": false
+              }
+            },
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                }
+              ]
+            },
+            "unit": "percent",
+            "decimals": 1
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "showLegend": true,
+            "displayMode": "list",
+            "placement": "bottom",
+            "calcs": []
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "none"
+          }
+        }
+      },
+      {
+        "id": 67,
+        "type": "stat",
+        "title": "Stress: время восстановления, с",
+        "gridPos": {
+          "h": 5,
+          "w": 6,
+          "x": 0,
+          "y": 187
+        },
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "benchmark_pg"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "benchmark_pg"
+            },
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "SELECT round(max(p.recovery_s)::numeric, 1)\nFROM lt_phases p\nWHERE p.run_id = (SELECT COALESCE((SELECT run_id FROM lt_runs WHERE run_id = NULLIF('$run', '') AND scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public'), (SELECT run_id FROM lt_runs WHERE scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public' ORDER BY started_at DESC LIMIT 1))) AND p.phase = 'recovery' AND '$scenario' = 'stress'",
+            "maxDataPoints": 4000
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "custom": {},
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                }
+              ]
+            },
+            "unit": "short",
+            "decimals": 1
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "values": false,
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": ""
+          },
+          "orientation": "auto",
+          "textMode": "auto",
+          "colorMode": "value",
+          "graphMode": "area",
+          "justifyMode": "auto"
+        }
+      },
+      {
+        "id": 68,
+        "type": "table",
+        "title": "Stress: фазы и время восстановления",
+        "gridPos": {
+          "h": 5,
+          "w": 18,
+          "x": 6,
+          "y": 187
+        },
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "benchmark_pg"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "benchmark_pg"
+            },
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "SELECT p.phase AS \"фаза\",\n       to_char(p.started_at, 'HH24:MI:SS') || ' — ' || to_char(p.finished_at, 'HH24:MI:SS') AS \"интервал\",\n       p.requests AS \"запросов\",\n       round(p.rps::numeric, 1) AS \"RPS\",\n       round(p.p50_ms::numeric, 1) AS \"p50, мс\",\n       round(p.p95_ms::numeric, 1) AS \"p95, мс\",\n       round(p.p99_ms::numeric, 1) AS \"p99, мс\",\n       round(p.unexpected_error_rate_pct::numeric, 2) AS \"отказы, %\",\n       COALESCE(round(p.recovery_s::numeric, 1)::text, '—') AS \"восстановление, с\"\nFROM lt_phases p\nWHERE p.run_id = (SELECT COALESCE((SELECT run_id FROM lt_runs WHERE run_id = NULLIF('$run', '') AND scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public'), (SELECT run_id FROM lt_runs WHERE scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public' ORDER BY started_at DESC LIMIT 1))) AND '$scenario' = 'stress'\nORDER BY p.started_at",
+            "maxDataPoints": 4000
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "custom": {
+              "align": "auto",
+              "cellOptions": {
+                "type": "auto"
+              },
+              "inspect": false
+            },
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "showHeader": true,
+          "cellHeight": "sm",
+          "footer": {
+            "show": false,
+            "reducer": [
+              "sum"
+            ],
+            "countRows": false,
+            "fields": ""
+          }
+        }
+      },
+      {
+        "id": 69,
+        "type": "timeseries",
+        "title": "Soak / soak-errors: p95, отказы и инъекции 4xx во времени",
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 192
+        },
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "benchmark_pg"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "benchmark_pg"
+            },
+            "editorMode": "code",
+            "format": "time_series",
+            "rawQuery": true,
+            "rawSql": "SELECT t.bucket_ts AS \"time\",\n       round(max(t.p95_ms)::numeric, 1) AS \"p95, мс\",\n       sum(t.errors_unexpected)::bigint AS \"отказы 5xx/окно\",\n       sum(t.errors_injected)::bigint AS \"инъекции 4xx/окно\",\n       round((sum(t.errors_injected)::double precision\n              / NULLIF(sum(t.requests), 0) * 100)::numeric, 2) AS \"инъекции, %\"\nFROM lt_timeseries t\nWHERE t.run_id = (SELECT COALESCE((SELECT run_id FROM lt_runs WHERE run_id = NULLIF('$run', '') AND scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public'), (SELECT run_id FROM lt_runs WHERE scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public' ORDER BY started_at DESC LIMIT 1))) AND $__timeFilter(t.bucket_ts) AND operation = 'all'\n  AND '$scenario' IN ('soak', 'soak-errors')\nGROUP BY 1\nORDER BY 1",
+            "maxDataPoints": 4000
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "custom": {
+              "drawStyle": "line",
+              "lineInterpolation": "linear",
+              "lineWidth": 1,
+              "fillOpacity": 12,
+              "gradientMode": "none",
+              "spanNulls": true,
+              "showPoints": "never",
+              "pointSize": 3,
+              "stacking": {
+                "mode": "none",
+                "group": "A"
+              },
+              "axisPlacement": "auto",
+              "axisLabel": "",
+              "axisColorMode": "text",
+              "scaleDistribution": {
+                "type": "linear"
+              },
+              "hideFrom": {
+                "legend": false,
+                "tooltip": false,
+                "viz": false
+              }
+            },
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                }
+              ]
+            },
+            "unit": "short",
+            "decimals": 1
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "showLegend": true,
+            "displayMode": "list",
+            "placement": "bottom",
+            "calcs": []
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "none"
+          }
+        }
+      },
+      {
+        "id": 70,
+        "type": "timeseries",
+        "title": "Soak / soak-errors: тренд CPU, RAM и heap (утечки и рост)",
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 192
+        },
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "benchmark_pg"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "benchmark_pg"
+            },
+            "editorMode": "code",
+            "format": "time_series",
+            "rawQuery": true,
+            "rawSql": "SELECT s.ts AS \"time\",\n       round(max(s.cpu_pct) FILTER (WHERE s.component = 'api')::numeric, 2) AS \"CPU API, %\",\n       round((max(s.ram_bytes) FILTER (WHERE s.component = 'api') / 1048576.0)::numeric, 1)\n         AS \"RAM API, MiB\",\n       round((max(a.heap_bytes) / 1048576.0)::numeric, 1) AS \"heap, MiB\"\nFROM lt_resource_samples s\nLEFT JOIN lt_app_samples a ON a.run_id = s.run_id AND a.ts = s.ts\nWHERE s.run_id = (SELECT COALESCE((SELECT run_id FROM lt_runs WHERE run_id = NULLIF('$run', '') AND scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public'), (SELECT run_id FROM lt_runs WHERE scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public' ORDER BY started_at DESC LIMIT 1))) AND $__timeFilter(s.ts)\n  AND '$scenario' IN ('soak', 'soak-errors')\nGROUP BY 1\nORDER BY 1",
+            "maxDataPoints": 4000
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "custom": {
+              "drawStyle": "line",
+              "lineInterpolation": "linear",
+              "lineWidth": 1,
+              "fillOpacity": 12,
+              "gradientMode": "none",
+              "spanNulls": true,
+              "showPoints": "never",
+              "pointSize": 3,
+              "stacking": {
+                "mode": "none",
+                "group": "A"
+              },
+              "axisPlacement": "auto",
+              "axisLabel": "% / MiB",
+              "axisColorMode": "text",
+              "scaleDistribution": {
+                "type": "linear"
+              },
+              "hideFrom": {
+                "legend": false,
+                "tooltip": false,
+                "viz": false
+              }
+            },
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                }
+              ]
+            },
+            "unit": "percent",
+            "decimals": 1
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "showLegend": true,
+            "displayMode": "list",
+            "placement": "bottom",
+            "calcs": []
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "none"
+          }
+        }
+      },
+      {
+        "id": 71,
+        "type": "stat",
+        "title": "Soak / soak-errors: инъекции 4xx, %",
+        "gridPos": {
+          "h": 5,
+          "w": 8,
+          "x": 0,
+          "y": 200
+        },
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "benchmark_pg"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "benchmark_pg"
+            },
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "SELECT round((sum(s.errors_injected)::double precision\n              / NULLIF(sum(s.requests), 0) * 100)::numeric, 2)\nFROM lt_scenario_summary s\nWHERE s.run_id = (SELECT COALESCE((SELECT run_id FROM lt_runs WHERE run_id = NULLIF('$run', '') AND scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public'), (SELECT run_id FROM lt_runs WHERE scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public' ORDER BY started_at DESC LIMIT 1))) AND s.scope = 'overall' AND s.operation = 'all'\n  AND '$scenario' IN ('soak', 'soak-errors')",
+            "maxDataPoints": 4000
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "custom": {},
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                }
+              ]
+            },
+            "unit": "percent",
+            "decimals": 2
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "values": false,
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": ""
+          },
+          "orientation": "auto",
+          "textMode": "auto",
+          "colorMode": "value",
+          "graphMode": "area",
+          "justifyMode": "auto"
+        }
+      },
+      {
+        "id": 72,
+        "type": "timeseries",
+        "title": "Smoke: p50/p95/p99 за короткий прогон",
+        "gridPos": {
+          "h": 7,
+          "w": 12,
+          "x": 0,
+          "y": 205
+        },
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "benchmark_pg"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "benchmark_pg"
+            },
+            "editorMode": "code",
+            "format": "time_series",
+            "rawQuery": true,
+            "rawSql": "SELECT t.bucket_ts AS \"time\",\n       round(max(t.p50_ms)::numeric, 1) AS \"p50, мс\",\n       round(max(t.p95_ms)::numeric, 1) AS \"p95, мс\",\n       round(max(t.p99_ms)::numeric, 1) AS \"p99, мс\"\nFROM lt_timeseries t\nWHERE t.run_id = (SELECT COALESCE((SELECT run_id FROM lt_runs WHERE run_id = NULLIF('$run', '') AND scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public'), (SELECT run_id FROM lt_runs WHERE scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public' ORDER BY started_at DESC LIMIT 1))) AND $__timeFilter(t.bucket_ts)\n  AND operation = 'all' AND '$scenario' = 'smoke'\nGROUP BY 1\nORDER BY 1",
+            "maxDataPoints": 4000
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "custom": {
+              "drawStyle": "line",
+              "lineInterpolation": "linear",
+              "lineWidth": 1,
+              "fillOpacity": 12,
+              "gradientMode": "none",
+              "spanNulls": true,
+              "showPoints": "never",
+              "pointSize": 3,
+              "stacking": {
+                "mode": "none",
+                "group": "A"
+              },
+              "axisPlacement": "auto",
+              "axisLabel": "мс",
+              "axisColorMode": "text",
+              "scaleDistribution": {
+                "type": "linear"
+              },
+              "hideFrom": {
+                "legend": false,
+                "tooltip": false,
+                "viz": false
+              }
+            },
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                }
+              ]
+            },
+            "unit": "ms",
+            "decimals": 1
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "showLegend": true,
+            "displayMode": "list",
+            "placement": "bottom",
+            "calcs": []
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "none"
+          }
+        }
+      },
+      {
+        "id": 73,
+        "type": "table",
+        "title": "Smoke: сводка по фазе",
+        "gridPos": {
+          "h": 7,
+          "w": 12,
+          "x": 12,
+          "y": 205
+        },
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "benchmark_pg"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "benchmark_pg"
+            },
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "SELECT p.phase AS \"фаза\",\n       p.requests AS \"запросов\",\n       round(p.rps::numeric, 1) AS \"RPS\",\n       round(p.p50_ms::numeric, 1) AS \"p50, мс\",\n       round(p.p95_ms::numeric, 1) AS \"p95, мс\",\n       round(p.p99_ms::numeric, 1) AS \"p99, мс\",\n       round(p.unexpected_error_rate_pct::numeric, 2) AS \"отказы, %\"\nFROM lt_phases p\nWHERE p.run_id = (SELECT COALESCE((SELECT run_id FROM lt_runs WHERE run_id = NULLIF('$run', '') AND scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public'), (SELECT run_id FROM lt_runs WHERE scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public' ORDER BY started_at DESC LIMIT 1))) AND '$scenario' = 'smoke'\nORDER BY p.started_at",
+            "maxDataPoints": 4000
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "custom": {
+              "align": "auto",
+              "cellOptions": {
+                "type": "auto"
+              },
+              "inspect": false
+            },
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "showHeader": true,
+          "cellHeight": "sm",
+          "footer": {
+            "show": false,
+            "reducer": [
+              "sum"
+            ],
+            "countRows": false,
+            "fields": ""
+          }
+        }
+      },
+      {
+        "id": 74,
+        "type": "row",
+        "title": "Конфигурация ЛР6: трассировка и режим логирования выбранного прогона",
+        "gridPos": {
+          "h": 1,
+          "w": 24,
+          "x": 0,
+          "y": 212
+        },
+        "collapsed": false,
+        "panels": []
+      },
+      {
+        "id": 75,
+        "type": "table",
+        "title": "Все параметры прогона (включая lr6.*)",
+        "gridPos": {
+          "h": 9,
+          "w": 24,
+          "x": 0,
+          "y": 213
+        },
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "benchmark_pg"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "benchmark_pg"
+            },
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "SELECT 'lr6.' || e.key AS \"параметр\", e.value AS \"значение\"\nFROM lt_runs r, LATERAL jsonb_each_text(COALESCE(r.config->'lr6', '{}'::jsonb)) e\nWHERE r.run_id = (SELECT COALESCE((SELECT run_id FROM lt_runs WHERE run_id = NULLIF('$run', '') AND scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public'), (SELECT run_id FROM lt_runs WHERE scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public' ORDER BY started_at DESC LIMIT 1)))\nUNION ALL\nSELECT k.key AS \"параметр\", k.value AS \"значение\"\nFROM lt_runs r, LATERAL jsonb_each_text(r.config) k\nWHERE r.run_id = (SELECT COALESCE((SELECT run_id FROM lt_runs WHERE run_id = NULLIF('$run', '') AND scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public'), (SELECT run_id FROM lt_runs WHERE scenario = '$scenario' AND COALESCE(config->>'workload', 'auth') = 'public' ORDER BY started_at DESC LIMIT 1))) AND k.key <> 'lr6'\nORDER BY 1",
+            "maxDataPoints": 4000
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            },
+            "custom": {
+              "align": "auto",
+              "cellOptions": {
+                "type": "auto"
+              },
+              "inspect": false
+            },
+            "mappings": [],
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "showHeader": true,
+          "cellHeight": "sm",
+          "footer": {
+            "show": false,
+            "reducer": [
+              "sum"
+            ],
+            "countRows": false,
+            "fields": ""
+          }
         }
       }
     ]

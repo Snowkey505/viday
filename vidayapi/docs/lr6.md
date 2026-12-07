@@ -27,6 +27,7 @@
 | 7. Отчёт со сравнением ресурсов | `scripts/lr6-report.py` собирает JSON + Markdown по всем прогонам. | `docs/lr6-results/report.json`, `docs/lr6-results/report.md` |
 | 8. Повторение сценариев ЛР4 в 4 вариациях | `smoke`, `ramp`, `stress`, `soak`, `soak-10pct`, `soak-20pct` × `on-default`, `off-default`, `off-extended`, `on-extended`. | `scripts/run-lr6-matrix.sh`, `docs/lr6-results/lr6-final-*` |
 | 9. Ресурсы средств мониторинга | Фоновый sampler читает `docker stats` для Prometheus, Grafana, exporter и benchmark-db на протяжении каждого прогона. | `scripts/lr6-monitoring-sampler.py`, `*/monitoring-summary.json` |
+| 10. Grafana: все 24 прогона и сравнение 4 конфигураций | Дашборд `loadtest-lr6` с переключателем режима (`compare`/`detail`/`all`), 6 сценариями и 4 конфигурациями; в дашбордах ЛР4 добавлены показательные графики для stress/soak/smoke (рамп не менялся). | `scripts/generate-lr6-dashboard.py`, `docker/grafana/provisioning/dashboards/lr6.json`, `docs/lr6-runbook.md` §3.1 |
 
 > **Покрытие матрицы.** Полная матрица — **24 прогона**: `smoke`, `ramp`, `stress`,
 > `soak`, `soak-10pct`, `soak-20pct` × `on-default`, `off-default`, `off-extended`,

@@ -109,10 +109,13 @@ PostgreSQL и детерминированный сид. Нагрузку соз
 корутин и потоков показаны в структурированных таблицах выбранного прогона.
 
 **Переключатели сверху — только два:** **«Тип прогона»** (ramp / stress / soak /
-soak-errors / smoke) и **«Прогон»**. Тип прогона фильтрует список прогонов и
-адаптивную таблицу деталей; все графики ниже общие, потому что VU/RPS, задержки,
-отказы, ресурсы и JVM нужны любому сценарию. Панелей «для другого сценария»,
-которые всегда пустые, на доске нет.
+soak-errors / smoke) и **«Прогон»**. Тип прогона фильтрует список прогонов,
+адаптивную таблицу деталей и блок **«Показательные графики сценария»**: для
+ramp это ступени (панели не менялись), для stress — фазы, CPU/RAM и время
+восстановления, для soak/soak-errors — тренд ошибок и ресурсов, для smoke —
+короткий ряд задержек. Остальные графики (VU/RPS, задержки, отказы, ресурсы, JVM)
+общие для всех сценариев. Таблица «Все параметры прогона (включая lr6.*)»
+показывает трассировку и режим логирования — в том числе для прогонов ЛР6.
 
 **Live — первым делом.** Секция `LIVE` читает Prometheus (ресурсы контейнеров,
 Actuator и live-метрики Kotlin-генератора) и **не зависит от выбранного прогона**:
@@ -562,6 +565,130 @@ SELECT label AS "ступень / фаза",
        CASE WHEN stable THEN 'да' ELSE 'нет' END AS "стабильно"
 FROM rows
 ORDER BY ord
+"""
+
+# ---------------------------------------------------------------------------
+# Показательные графики конкретного сценария. Рамп-панели выше остаются
+# без изменений: здесь добавлены отдельные панели для stress, soak/soak-errors
+# и smoke. Панель заполняется только для своего «Тип прогона» — остальные
+# сценарии через not-null guard возвращают No data и не мешают чтению.
+# ---------------------------------------------------------------------------
+STRESS_PHASE_LATENCY_SQL = f"""
+SELECT t.bucket_ts AS "time",
+       t.phase AS "фаза",
+       round(max(t.p95_ms)::numeric, 1) AS "p95, мс",
+       round(max(t.p99_ms)::numeric, 1) AS "p99, мс"
+FROM lt_timeseries t
+WHERE t.run_id = {RUN} AND $__timeFilter(t.bucket_ts)
+  AND {TS_OPERATION} AND '$scenario' = 'stress'
+GROUP BY 1, 2
+ORDER BY 1
+"""
+
+STRESS_PHASE_RESOURCE_SQL = f"""
+SELECT s.ts AS "time",
+       round(avg(s.cpu_pct) FILTER (WHERE s.component = 'api')::numeric, 2) AS "CPU API, %",
+       round((avg(s.ram_bytes) FILTER (WHERE s.component = 'api') / 1048576.0)::numeric, 1)
+         AS "RAM API, MiB"
+FROM lt_resource_samples s
+WHERE s.run_id = {RUN} AND $__timeFilter(s.ts) AND '$scenario' = 'stress'
+GROUP BY 1
+ORDER BY 1
+"""
+
+STRESS_RECOVERY_SQL = f"""
+SELECT round(max(p.recovery_s)::numeric, 1)
+FROM lt_phases p
+WHERE p.run_id = {RUN} AND p.phase = 'recovery' AND '$scenario' = 'stress'
+"""
+
+STRESS_PHASE_TABLE_SQL = f"""
+SELECT p.phase AS "фаза",
+       to_char(p.started_at, 'HH24:MI:SS') || ' — ' || to_char(p.finished_at, 'HH24:MI:SS') AS "интервал",
+       p.requests AS "запросов",
+       round(p.rps::numeric, 1) AS "RPS",
+       round(p.p50_ms::numeric, 1) AS "p50, мс",
+       round(p.p95_ms::numeric, 1) AS "p95, мс",
+       round(p.p99_ms::numeric, 1) AS "p99, мс",
+       round(p.unexpected_error_rate_pct::numeric, 2) AS "отказы, %",
+       COALESCE(round(p.recovery_s::numeric, 1)::text, '—') AS "восстановление, с"
+FROM lt_phases p
+WHERE p.run_id = {RUN} AND '$scenario' = 'stress'
+ORDER BY p.started_at
+"""
+
+SOAK_ERRORS_SQL = f"""
+SELECT t.bucket_ts AS "time",
+       round(max(t.p95_ms)::numeric, 1) AS "p95, мс",
+       sum(t.errors_unexpected)::bigint AS "отказы 5xx/окно",
+       sum(t.errors_injected)::bigint AS "инъекции 4xx/окно",
+       round((sum(t.errors_injected)::double precision
+              / NULLIF(sum(t.requests), 0) * 100)::numeric, 2) AS "инъекции, %"
+FROM lt_timeseries t
+WHERE t.run_id = {RUN} AND $__timeFilter(t.bucket_ts) AND {TS_OPERATION}
+  AND '$scenario' IN ('soak', 'soak-errors')
+GROUP BY 1
+ORDER BY 1
+"""
+
+SOAK_RESOURCE_TREND_SQL = f"""
+SELECT s.ts AS "time",
+       round(max(s.cpu_pct) FILTER (WHERE s.component = 'api')::numeric, 2) AS "CPU API, %",
+       round((max(s.ram_bytes) FILTER (WHERE s.component = 'api') / 1048576.0)::numeric, 1)
+         AS "RAM API, MiB",
+       round((max(a.heap_bytes) / 1048576.0)::numeric, 1) AS "heap, MiB"
+FROM lt_resource_samples s
+LEFT JOIN lt_app_samples a ON a.run_id = s.run_id AND a.ts = s.ts
+WHERE s.run_id = {RUN} AND $__timeFilter(s.ts)
+  AND '$scenario' IN ('soak', 'soak-errors')
+GROUP BY 1
+ORDER BY 1
+"""
+
+SOAK_INJECTED_SQL = f"""
+SELECT round((sum(s.errors_injected)::double precision
+              / NULLIF(sum(s.requests), 0) * 100)::numeric, 2)
+FROM lt_scenario_summary s
+WHERE s.run_id = {RUN} AND s.scope = 'overall' AND s.operation = 'all'
+  AND '$scenario' IN ('soak', 'soak-errors')
+"""
+
+SMOKE_LATENCY_SQL = f"""
+SELECT t.bucket_ts AS "time",
+       round(max(t.p50_ms)::numeric, 1) AS "p50, мс",
+       round(max(t.p95_ms)::numeric, 1) AS "p95, мс",
+       round(max(t.p99_ms)::numeric, 1) AS "p99, мс"
+FROM lt_timeseries t
+WHERE t.run_id = {RUN} AND $__timeFilter(t.bucket_ts)
+  AND {TS_OPERATION} AND '$scenario' = 'smoke'
+GROUP BY 1
+ORDER BY 1
+"""
+
+SMOKE_PHASE_TABLE_SQL = f"""
+SELECT p.phase AS "фаза",
+       p.requests AS "запросов",
+       round(p.rps::numeric, 1) AS "RPS",
+       round(p.p50_ms::numeric, 1) AS "p50, мс",
+       round(p.p95_ms::numeric, 1) AS "p95, мс",
+       round(p.p99_ms::numeric, 1) AS "p99, мс",
+       round(p.unexpected_error_rate_pct::numeric, 2) AS "отказы, %"
+FROM lt_phases p
+WHERE p.run_id = {RUN} AND '$scenario' = 'smoke'
+ORDER BY p.started_at
+"""
+
+# Конфигурация ЛР6 (трассировка/логирование) — в_table потому что вложенный
+# JSON нельзя показать обычной парой «ключ — значение» из metadata.config.
+LR6_CONFIG_SQL = f"""
+SELECT 'lr6.' || e.key AS "параметр", e.value AS "значение"
+FROM lt_runs r, LATERAL jsonb_each_text(COALESCE(r.config->'lr6', '{{}}'::jsonb)) e
+WHERE r.run_id = {RUN}
+UNION ALL
+SELECT k.key AS "параметр", k.value AS "значение"
+FROM lt_runs r, LATERAL jsonb_each_text(r.config) k
+WHERE r.run_id = {RUN} AND k.key <> 'lr6'
+ORDER BY 1
 """
 
 # Доля отказов в каждом 5-с окне — главный индикатор «сервис упал».
@@ -1418,6 +1545,71 @@ def build_panels():
     ))
     pid += 1
 
+    # ------------------------------------------------------------------
+    # Показательные графики выбранного сценария (кроме ramp — его панели
+    # выше не меняются). Каждая панель возвращает данные только для своего
+    # «Тип прогона», поэтому при переключении тумблера меняется и набор
+    # заполненных графиков.
+    # ------------------------------------------------------------------
+    panels.append(row(pid, "Показательные графики сценария: stress / soak / soak-errors / smoke", y))
+    pid += 1
+    y += 1
+
+    panels.append(ts(
+        pid, "Stress: p95/p99 по фазам baseline → overload → recovery",
+        STRESS_PHASE_LATENCY_SQL, {"h": 8, "w": 12, "x": 0, "y": y}, "ms", "мс", 1,
+    ))
+    pid += 1
+    panels.append(ts(
+        pid, "Stress: CPU и RAM API во времени (насыщение и восстановление)",
+        STRESS_PHASE_RESOURCE_SQL, {"h": 8, "w": 12, "x": 12, "y": y}, "percent", "%", 1,
+    ))
+    pid += 1
+    y += 8
+    panels.append(stat(pid, "Stress: время восстановления, с", STRESS_RECOVERY_SQL,
+                       {"h": 5, "w": 6, "x": 0, "y": y}, "short", 1))
+    pid += 1
+    panels.append(table(pid, "Stress: фазы и время восстановления", STRESS_PHASE_TABLE_SQL,
+                        y, h=5, w=18, ))
+    panels[-1]["gridPos"]["x"] = 6
+    pid += 1
+    y += 5
+
+    panels.append(ts(
+        pid, "Soak / soak-errors: p95, отказы и инъекции 4xx во времени",
+        SOAK_ERRORS_SQL, {"h": 8, "w": 12, "x": 0, "y": y}, "short", "", 1,
+    ))
+    pid += 1
+    panels.append(ts(
+        pid, "Soak / soak-errors: тренд CPU, RAM и heap (утечки и рост)",
+        SOAK_RESOURCE_TREND_SQL, {"h": 8, "w": 12, "x": 12, "y": y}, "percent", "% / MiB", 1,
+    ))
+    pid += 1
+    y += 8
+    panels.append(stat(pid, "Soak / soak-errors: инъекции 4xx, %", SOAK_INJECTED_SQL,
+                       {"h": 5, "w": 8, "x": 0, "y": y}, "percent", 2))
+    pid += 1
+    y += 5
+
+    panels.append(ts(
+        pid, "Smoke: p50/p95/p99 за короткий прогон",
+        SMOKE_LATENCY_SQL, {"h": 7, "w": 12, "x": 0, "y": y}, "ms", "мс", 1,
+    ))
+    pid += 1
+    panels.append(table(pid, "Smoke: сводка по фазе", SMOKE_PHASE_TABLE_SQL,
+                        y, h=7, w=12))
+    panels[-1]["gridPos"]["x"] = 12
+    pid += 1
+    y += 7
+
+    panels.append(row(pid, "Конфигурация ЛР6: трассировка и режим логирования выбранного прогона", y))
+    pid += 1
+    y += 1
+    panels.append(table(pid, "Все параметры прогона (включая lr6.*)", LR6_CONFIG_SQL,
+                        y, h=9, w=24))
+    pid += 1
+    y += 9
+
     return panels
 
 
@@ -1447,9 +1639,10 @@ def main():
         "graphTooltip": 1,
         "schemaVersion": 39,
         "refresh": "10s",
-        # 24 часа: live-панели читают Prometheus и показывают текущий прогон;
-        # старые прогоны выбираются кликом по run_id в таблице (она вне времени).
-        "time": {"from": "now-24h", "to": "now"},
+        # 7 дней: все прогоны ЛР6 (и ЛР4) попадают в окно по умолчанию, поэтому
+        # графики ЛР4 не пустуют через сутки после прогона. LIVE-панели читают
+        # Prometheus через last_over_time(...[1m]) и остаются корректными.
+        "time": {"from": "now-7d", "to": "now"},
         "timepicker": {"hidden": False},
         "templating": {
             "list": [
@@ -1484,6 +1677,16 @@ def main():
                 "keepTime": False,
                 "includeVars": False,
                 "tooltip": "Показать текущий/свежий прогон на оси в 2 часа",
+            },
+            {
+                "title": "Последние 24 часа (LIVE)",
+                "url": f"/d/{DASHBOARD_UID}?from=now-24h&to=now",
+                "type": "link",
+                "icon": "clock",
+                "targetBlank": False,
+                "keepTime": False,
+                "includeVars": False,
+                "tooltip": "Вернуть окно 24 часа для live-графиков",
             },
             {
                 "title": "Весь архив (90 дней)",

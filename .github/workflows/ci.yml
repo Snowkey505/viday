@@ -1040,7 +1040,11 @@ jobs:
           </body></html>
           EOF
           echo "=== staged tree (maxdepth 3) ==="
-          find _reports -maxdepth 3 | sort | head -60
+          # НЕ используем `| head -60`: при set -o pipefail head закрывает трубу
+          # раньше, чем find/sort дочитают сотни allure-results, и они падают
+          # по SIGPIPE (141) — шаг падал уже после успешной генерации отчёта.
+          # sed -n читает весь поток, поэтому pipefail остаётся зелёным.
+          find _reports -maxdepth 3 | sort | sed -n '1,60p'
       - name: Deploy to gh-pages
         uses: peaceiris/actions-gh-pages@v4
         with:

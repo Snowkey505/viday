@@ -41,6 +41,18 @@ if [ -f "loadtest/results/$RUN_ID/raw.json" ]; then
     || echo "==> [LR4] не удалось построить распределения по времени (не критично)" >&2
 fi
 
+# ЛР6: ресурсы Prometheus/Grafana/exporter/benchmark-db за прогон — на-daшборд
+# сравнения мониторинга. Файлы создаются lr6-monitoring-sampler.py.
+if [ -f "docs/lr6-results/$RUN_ID/monitoring-summary.json" ]; then
+  echo "==> [LR6] импорт ресурсов мониторинга для $RUN_ID"
+  if python3 scripts/import-lr6-monitoring.py --run-id "$RUN_ID" \
+      --sql /tmp/lr6_monitoring_import.sql; then
+    docker exec -i viday_bench_postgres psql -U benchmark_user -d benchmark \
+      -v ON_ERROR_STOP=1 < /tmp/lr6_monitoring_import.sql \
+      || echo "==> [LR6] не удалось импортировать ресурсы мониторинга (не критично)" >&2
+  fi
+fi
+
 # Доска выбирается по workload из config прогона: auth и public не смешиваются.
 WORKLOAD="$(python3 -c 'import json,sys; print((json.load(open(sys.argv[1])).get("config") or {}).get("workload") or "auth")' "$REPORT")"
 echo "==> [LR4] готово. Дашборд ($WORKLOAD): http://localhost:3000/d/loadtest-lr4-$WORKLOAD (Grafana, admin/admin)"

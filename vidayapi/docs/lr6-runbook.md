@@ -154,6 +154,47 @@ python3 scripts/lr6-report.py --results-dir docs/lr6-results \
 python3 scripts/lr6-doc-results.py --report docs/lr6-results/report.json --doc docs/lr6.md
 ```
 
+### 3.1. Дашборд Grafana ЛР6 (все 24 прогона, тесты не перезапускаются)
+
+```bash
+make grafana-up          # или make loadtest-dashboard — перегенерировать доски
+# http://localhost:3000/d/loadtest-lr6  (admin/admin)
+```
+
+Все прогоны уже импортированы в `benchmark-db` (`lt_runs` + `lt_*`), поэтому
+доска заполняется сразу. Для будущих прогонов импорт в БД выполняется
+автоматически (`scripts/import-loadtest-to-db.sh`), туда же добавляются ресурсы
+мониторинга из `monitoring-*.json` (`scripts/import-lr6-monitoring.py`).
+
+Переключатели сверху:
+
+| Переключатель | Значения |
+|---|---|
+| **Режим графиков** | `compare` — сравнение 4 конфигураций (детали внизу — по свежему прогону); `detail` — всё по выбранному «Прогон»; `all` — все прогоны выборки, отдельный ряд на каждый `run_id` |
+| **Сценарий** | `smoke`, `ramp`, `stress`, `soak`, `soak-10pct`, `soak-20pct`, `*` (все) |
+| **Конфигурация** | `off-default`, `on-default`, `off-extended`, `on-extended`, `*` (все) |
+| **Прогон** | конкретный `run_id`; переключает все графики в режиме `detail` |
+
+**Ни одна панель не остаётся пустой:** режим меняет источник данных, а не
+видимость панелей. В таблице «Матрица 6×4» есть явные дельты к `off-default`
+того же сценария (`ΔRPS`, `Δp95`, `ΔCPU`, `ΔRAM`).
+
+Панели: таблица всех прогонов с конфигурациями и счётчиками трассировки,
+матрица 6 сценариев × 4 конфигурации, CPU/RAM/RPS/p95/отказы по вариантам,
+ресурсы операций трассировки (`CPU экспорта`, `выделено экспортом`) и ресурсы
+мониторинга (Prometheus/Grafana/exporter/PostgreSQL), а в режиме `detail` —
+показательные графики ЛР4 (VU/RPS, задержки, ошибки, ступени ramp/фазы,
+операции, полный config). Проверка панелей через Grafana API:
+
+```bash
+python3 scripts/probe-lr6-dashboard.py compare '*' '*'
+python3 scripts/probe-lr6-dashboard.py detail ramp '*' lr6-final-ramp-on-default
+python3 scripts/probe-lr6-dashboard.py detail stress '*' lr6-final-stress-on-extended
+```
+
+В дашбордах ЛР4 добавлен блок «Показательные графики сценария» для stress,
+soak/soak-errors и smoke; рамп-панели остались без изменений.
+
 ---
 
 ## 4. Методика измерения ресурсов

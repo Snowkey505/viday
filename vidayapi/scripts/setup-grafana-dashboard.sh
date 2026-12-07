@@ -7,10 +7,11 @@
 # Источники данных (PostgreSQL, Prometheus) провижинятся штатно
 # (datasources/*.yml).
 #
-# Импортируются ТРИ независимых дашборда:
+# Импортируются ЧЕТЫРЕ независимых дашборда:
 #   • benchmark-lr3        — микробенчмарк ЛР3 (сохраняется без изменений);
 #   • loadtest-lr4-auth    — нагрузочные прогоны WORKLOAD=auth (матрикс);
-#   • loadtest-lr4-public  — нагрузочные прогоны WORKLOAD=public.
+#   • loadtest-lr4-public  — нагрузочные прогоны WORKLOAD=public;
+#   • loadtest-lr6         — ЛР6: трассировка/логирование, 6 сценариев × 4 конфигурации.
 #
 # Разделение по сценариям нужно, чтобы auth и public не смешивались на одной
 # оси X и чтобы у каждого сценария был свой общий отчёт.
@@ -75,6 +76,8 @@ import_dashboard "loadtest-lr4-auth" \
   "docker/grafana/provisioning/dashboards/loadtest-auth.json" "ЛР4 auth"
 import_dashboard "loadtest-lr4-public" \
   "docker/grafana/provisioning/dashboards/loadtest-public.json" "ЛР4 public"
+import_dashboard "loadtest-lr6" \
+  "docker/grafana/provisioning/dashboards/lr6.json" "ЛР6"
 
 # Удаляем устаревшую общую доску loadtest-lr4 (до разделения по workload),
 # иначе она останется в Grafana со старыми секундами вместо таймстемпов.
@@ -85,3 +88,4 @@ echo "==> Grafana готова ($GRAFANA_USER/$GRAFANA_PASSWORD):"
 echo "    ЛР3:         $GRAFANA_URL/d/benchmark-lr3"
 echo "    ЛР4 auth:    $GRAFANA_URL/d/loadtest-lr4-auth"
 echo "    ЛР4 public:  $GRAFANA_URL/d/loadtest-lr4-public"
+echo "    ЛР6:         $GRAFANA_URL/d/loadtest-lr6"

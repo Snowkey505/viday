@@ -276,3 +276,34 @@ CREATE TABLE IF NOT EXISTS lt_histogram_ts (
 );
 CREATE INDEX IF NOT EXISTS idx_lt_hist_ts_lookup
     ON lt_histogram_ts(run_id, phase, operation, bucket_ts);
+
+-- ЛР6: ресурсы средств мониторинга (Prometheus/Grafana/exporter/benchmark-db),
+-- снятые scripts/lr6-monitoring-sampler.py в течение каждого прогона.
+-- Таблица заполняется scripts/import-lr6-monitoring.py из
+-- docs/lr6-results/<run-id>/monitoring-samples.jsonl (сырые точки) и
+-- monitoring-summary.json (сводка min/median/max/mean).
+CREATE TABLE IF NOT EXISTS lt_lr6_monitoring_samples (
+    run_id      TEXT NOT NULL REFERENCES lt_runs(run_id) ON DELETE CASCADE,
+    ts          TIMESTAMPTZ NOT NULL,
+    container   TEXT NOT NULL,
+    cpu_percent DOUBLE PRECISION NOT NULL,
+    ram_bytes   DOUBLE PRECISION NOT NULL,
+    pids        INT
+);
+CREATE INDEX IF NOT EXISTS idx_lt_lr6_mon_samples_lookup
+    ON lt_lr6_monitoring_samples(run_id, container, ts);
+
+CREATE TABLE IF NOT EXISTS lt_lr6_monitoring_summary (
+    run_id        TEXT NOT NULL REFERENCES lt_runs(run_id) ON DELETE CASCADE,
+    container     TEXT NOT NULL,
+    samples       INT NOT NULL,
+    cpu_min       DOUBLE PRECISION,
+    cpu_median    DOUBLE PRECISION,
+    cpu_max       DOUBLE PRECISION,
+    cpu_mean      DOUBLE PRECISION,
+    ram_min_mib   DOUBLE PRECISION,
+    ram_median_mib DOUBLE PRECISION,
+    ram_max_mib   DOUBLE PRECISION,
+    ram_mean_mib  DOUBLE PRECISION,
+    PRIMARY KEY (run_id, container)
+);
