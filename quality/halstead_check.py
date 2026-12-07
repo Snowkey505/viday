@@ -220,6 +220,11 @@ def main():
     rows.sort(key=lambda r: r["volume"], reverse=True)
     violations = [r for r in rows if r["volume"] > args.max_volume]
     if args.json_out:
+        # Каталог вывода может отсутствовать на чистом чекауте (CI):
+        # создаём его, иначе open() падает с FileNotFoundError (exit 1).
+        out_dir = os.path.dirname(args.json_out)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
         with open(args.json_out, "w", encoding="utf-8") as fh:
             json.dump({"threshold": args.max_volume, "functions": rows}, fh,
                       ensure_ascii=False, indent=2)
