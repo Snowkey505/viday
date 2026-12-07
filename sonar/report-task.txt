@@ -2,5 +2,5 @@ projectKey=vidayapi
 serverUrl=http://localhost:9002
 serverVersion=9.9.8.100196
 dashboardUrl=http://localhost:9002/dashboard?id=vidayapi
-ceTaskId=AaJGSHhGKNzPDvUycnaz
-ceTaskUrl=http://localhost:9002/api/ce/task?id=AaJGSHhGKNzPDvUycnaz
+ceTaskId=AaJRlaNCdfLpSlH5uYOA
+ceTaskUrl=http://localhost:9002/api/ce/task?id=AaJRlaNCdfLpSlH5uYOA

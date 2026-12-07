@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Lr6TracingConfiguration.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">presentation</a> &gt; <a href="index.source.html" class="el_package">com.vidayapi.lr6.tracing</a> &gt; <span class="el_source">Lr6TracingConfiguration.kt</span></div><h1>Lr6TracingConfiguration.kt</h1><pre class="source lang-java linenums">package com.vidayapi.lr6.tracing
+
+import io.micrometer.core.instrument.MeterRegistry
+import io.opentelemetry.sdk.trace.export.SpanExporter
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+
+/**
+ * Трассировка ЛР6 поверх OpenTelemetry.
+ *
+ * Достаточно объявить бин `SpanExporter`: авто-конфигурация Spring Boot 4
+ * (`OpenTelemetryTracingAutoConfiguration`) сама создаёт `SdkTracerProvider`,
+ * `Sampler` (из `management.tracing.sampling.probability`) и `BatchSpanProcessor`.
+ * Micrometer bridge превращает HTTP-observation в OpenTelemetry-спаны, а
+ * `LogCorrelationEnvironmentPostProcessor` кладёт traceId/spanId в MDC —
+ * поэтому логи и спаны можно сопоставить.
+ */
+<span class="nc" id="L20">@Configuration(proxyBeanMethods = false)</span>
+@EnableConfigurationProperties(Lr6TracingProperties::class)
+@ConditionalOnProperty(prefix = &quot;viday.tracing&quot;, name = [&quot;enabled&quot;], havingValue = &quot;true&quot;)
+class Lr6TracingConfiguration {
+
+    @Bean
+    fun lr6SpanExporter(properties: Lr6TracingProperties, meterRegistry: MeterRegistry): SpanExporter =
+<span class="nc" id="L27">        Lr6FileSpanExporter(properties.file, meterRegistry)</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>
