@@ -1,0 +1,80 @@
+{
+  "run_id": "lr6-final-soak-20pct-on-default",
+  "title": "LR4 auth soak-20pct CPU=2 RAM=1024MiB coroutines=100",
+  "scenario": "soak-errors",
+  "started_at": "2026-12-05T15:42:04Z",
+  "finished_at": "2026-12-05T15:43:36Z",
+  "generator_exit_code": 0,
+  "config": {
+    "generator": "coroutines",
+    "workload": "auth",
+    "scenario": "soak-errors",
+    "profile": "soak-20pct",
+    "api_cpus": 2,
+    "api_ram_mb": 1024,
+    "api_heap_mb": 512,
+    "api_xms_mb": 256,
+    "coroutines": 100,
+    "dispatcher_threads": 2,
+    "error_rate": 0.2,
+    "soak_vus": 30,
+    "soak_duration": "90s",
+    "smoke_vus": 20,
+    "smoke_duration": "30s",
+    "ramp_max_vus": 100,
+    "ramp_step_duration": "20s",
+    "ramp_plateau_duration": "20s",
+    "stress_baseline_vus": 30,
+    "stress_overload_vus": 80,
+    "stress_baseline_duration": "20s",
+    "stress_overload_duration": "30s",
+    "stress_recovery_duration": "20s",
+    "think_time_ms": [
+      100,
+      200
+    ],
+    "request_timeout": "5s",
+    "warmup": "5s",
+    "early_stop": true,
+    "early_stop_after": "30s",
+    "failure_window": "5s",
+    "failure_threshold": 0.95,
+    "failure_windows": 3,
+    "failure_min_requests": 20,
+    "early_stopped": false,
+    "termination_reason": "planned duration reached",
+    "operations_per_session": 10,
+    "password_seed_users": 200,
+    "seed": "20 creators + 200 users + 1000 videos + 100 playlists",
+    "lr6": {
+      "tracing_enabled": true,
+      "tracing_sampling": 1.0,
+      "logging_profile": "lr6-default",
+      "log_file": "/dev/null"
+    }
+  },
+  "environment": {
+    "cpu_model": "AMD Ryzen 5 6600HS Creator Edition",
+    "kernel": "Linux 7.0.0-38-generic",
+    "docker_version": "29.1.3",
+    "cpusets": {
+      "api": "2,3",
+      "postgres": "4,5",
+      "redis": "6",
+      "minio": "6",
+      "generator": "7,8",
+      "prometheus": "9",
+      "grafana": "9",
+      "exporter": "9"
+    },
+    "images": {
+      "app": "viday-lr6-app:local",
+      "app_id": "sha256:9fc661e0141f5e46110b93c974f0b543d5bcd80825f097b48ee4d0d87c7d366d",
+      "generator": "viday-lr6-generator:local",
+      "generator_id": "sha256:d000d487ecf1ae4f240230e59271bd9ea39ebc90f4893d5fcf2f45bbe1f11fe1"
+    },
+    "git_commit": "9fe10dc",
+    "git_dirty_files": 56,
+    "host_mem_available_mb_at_start": 6858
+  }
+}

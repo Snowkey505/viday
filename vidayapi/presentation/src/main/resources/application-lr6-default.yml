@@ -1,0 +1,21 @@
+# ЛР6: базовый (по умолчанию) режим логирования.
+# Один информационный уровень, без параметризованных SQL-логов и без файла
+# (в LoadTest Compose файл направляется в /dev/null через LOGGING_FILE_NAME).
+viday:
+  logging:
+    extended: false
+
+logging:
+  level:
+    root: INFO
+    com.vidayapi: INFO
+    org.springframework: WARN
+    org.apache: WARN
+    org.hibernate: WARN
+    redis: WARN
+    io.lettuce: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: ${VIDAY_LR6_LOG_FILE:logs/viday-lr6-default.log}
