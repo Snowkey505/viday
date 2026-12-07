@@ -70,7 +70,7 @@ build-vidayapi ─► unit-vidayapi ─► integration-vidayapi ─► e2e-viday
 
 ### Триггеры и фильтры
 
-- `push` в `main`/`master`, `pull_request`, `workflow_dispatch` (ручной запуск).
+- `push` в `main`/`master`/`test_lab_02`, `pull_request` **в `main` из любой ветки** (без фильтра по файлам), `workflow_dispatch` (ручной запуск).
 - Изменены только `viday/**` → выполняются только Android-джобы;
   только `vidayapi/**` → только backend-джобы; прочее (README и т.п.) → workflow пропущен.
 

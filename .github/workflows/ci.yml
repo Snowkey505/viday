@@ -32,11 +32,13 @@ on:
       - 'vidayapi/**'
       - 'viday/**'
       - '.github/workflows/ci.yml'
+  # ЛР7/ПР: любой source-ветке достаточно открыть ПР В main — workflow
+  # запускается НЕЗАВИСИМО от списка изменённых файлов. Раньше здесь был
+  # `paths`-фильтр, из-за которого ПР с изменениями только в quality/,
+  # .githooks/, scripts/ или README.md тихо пропускался.
   pull_request:
-    paths:
-      - 'vidayapi/**'
-      - 'viday/**'
-      - '.github/workflows/ci.yml'
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Не даём параллельным прогонам одного рефа мешать друг другу.

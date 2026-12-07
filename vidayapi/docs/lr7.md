@@ -111,8 +111,10 @@ bash scripts/install-quality-hooks.sh
 статический анализ не прошёл**. Остальные джобы зависят от них транзитивно.
 
 **Нюанс ветки:** workflow триггерится на push в `main`/`master`/`test_lab_02`,
-на PR и `workflow_dispatch`. Текущая ветка `lab_06` не в списке push — для
-проверки в CI откройте PR или запустите `workflow_dispatch` вручную.
+на **PR в `main` из любой ветки** и на `workflow_dispatch`. У `pull_request`
+убрал `paths`-фильтр: он пропускал ПР, где менялись только `quality/`,
+`.githooks/`, `scripts/` или `README.md`. Типы события: `opened`, `synchronize`,
+`reopened`, `ready_for_review` — повторный push в ветку ПР тоже перезапускает CI.
 
 ## 6. Отчёты
 
