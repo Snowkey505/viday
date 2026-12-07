@@ -33,55 +33,16 @@ class AuthRepositoryImpl(
         captchaAnswer: String?
     ): AuthResult {
         return try {
-            val response = apiService.login(
+            return loginResult(apiService.login(
                 LoginRequest(
                     username = login,
                     password = password,
                     captchaId = captchaId,
                     captchaAnswer = captchaAnswer
                 )
-            )
-            val body = response.body()
-            when (response.code()) {
-                200 -> when {
-                    !body?.token.isNullOrBlank() -> {
-                        tokenManager.saveToken(body!!.token!!)
-                        AuthResult(
-                            error = AuthError.OK,
-                            userId = tokenManager.getUserId(),
-                            userName = login
-                        )
-                    }
-
-                    !body?.passwordChangeToken.isNullOrBlank() -> AuthResult(
-                        error = AuthError.PASSWORD_CHANGE_REQUIRED,
-                        passwordChangeToken = body!!.passwordChangeToken
-                    )
-
-                    else -> AuthResult(error = AuthError.SERVER_ERROR)
-                }
-
-                202 -> AuthResult(
-                    error = AuthError.TWO_FACTOR_REQUIRED,
-                    challengeId = body?.challengeId,
-                    channel = body?.channel,
-                    emailMasked = body?.emailMasked,
-                    resendAvailableInSeconds = body?.resendAvailableInSeconds ?: 60,
-                    codeExpiresInSeconds = body?.codeExpiresInSeconds ?: 300
-                )
-
-                400 -> parseCaptchaOrValidation(response.errorBody()?.string())
-                401 -> parseInvalidCredentials(response.errorBody()?.string())
-                423 -> parseLocked(response.errorBody()?.string())
-                502 -> AuthResult(error = AuthError.EMAIL_DELIVERY_FAILED)
-                else -> AuthResult(error = AuthError.SERVER_ERROR)
-            }
-        } catch (e: HttpException) {
-            handleHttpException(e)
-        } catch (e: IOException) {
-            AuthResult(error = AuthError.NETWORK_ERROR)
+            ), login)
         } catch (e: Exception) {
-            AuthResult(error = AuthError.UNKNOWN_ERROR)
+            authFailure(e)
         }
     }
 
@@ -108,35 +69,9 @@ class AuthRepositoryImpl(
 
     override suspend fun resendTwoFactor(challengeId: String): AuthResult {
         return try {
-            val response = apiService.resendTwoFactor(ResendTwoFactorRequest(challengeId))
-            val body = response.body()
-            when (response.code()) {
-                202 -> AuthResult(
-                    error = AuthError.OK,
-                    challengeId = body?.challengeId ?: challengeId,
-                    emailMasked = body?.emailMasked,
-                    resendAvailableInSeconds = body?.resendAvailableInSeconds ?: 60,
-                    codeExpiresInSeconds = body?.codeExpiresInSeconds ?: 300
-                )
-
-                429 -> {
-                    val parsed = parseResendBody(response.errorBody()?.string())
-                    AuthResult(
-                        error = AuthError.RESEND_TOO_SOON,
-                        retryAfterSeconds = parsed?.retryAfterSeconds ?: 60
-                    )
-                }
-
-                400 -> AuthResult(error = AuthError.CHALLENGE_EXPIRED)
-                502 -> AuthResult(error = AuthError.EMAIL_DELIVERY_FAILED)
-                else -> AuthResult(error = AuthError.SERVER_ERROR)
-            }
-        } catch (e: HttpException) {
-            handleHttpException(e)
-        } catch (e: IOException) {
-            AuthResult(error = AuthError.NETWORK_ERROR)
+            return resendResult(apiService.resendTwoFactor(ResendTwoFactorRequest(challengeId)), challengeId)
         } catch (e: Exception) {
-            AuthResult(error = AuthError.UNKNOWN_ERROR)
+            authFailure(e)
         }
     }
 
@@ -144,32 +79,94 @@ class AuthRepositoryImpl(
         return try {
             val response = apiService.verifyTwoFactor(VerifyTwoFactorRequest(challengeId, code))
             val body = response.body()
-            when (response.code()) {
-                200 -> when {
-                    !body?.token.isNullOrBlank() -> {
-                        tokenManager.saveToken(body!!.token!!)
-                        AuthResult(error = AuthError.OK, userId = tokenManager.getUserId())
-                    }
-
-                    !body?.passwordChangeToken.isNullOrBlank() -> AuthResult(
-                        error = AuthError.PASSWORD_CHANGE_REQUIRED,
-                        passwordChangeToken = body!!.passwordChangeToken
-                    )
-
-                    else -> AuthResult(error = AuthError.SERVER_ERROR)
-                }
-
+            return when (response.code()) {
+                200 -> verifySuccess(body)
                 400 -> AuthResult(error = AuthError.CHALLENGE_EXPIRED)
                 401 -> parseInvalidCredentials(response.errorBody()?.string())
                 else -> AuthResult(error = AuthError.SERVER_ERROR)
             }
-        } catch (e: HttpException) {
-            handleHttpException(e)
-        } catch (e: IOException) {
-            AuthResult(error = AuthError.NETWORK_ERROR)
         } catch (e: Exception) {
-            AuthResult(error = AuthError.UNKNOWN_ERROR)
+            authFailure(e)
         }
+    }
+
+    // ЛР7: единая обработка исключений и разбор HTTP-кодов вынесены из
+    // login/resend/verify (было CC 16/13/11).
+    private fun authFailure(e: Throwable): AuthResult = when (e) {
+        is HttpException -> handleHttpException(e)
+        is IOException -> AuthResult(error = AuthError.NETWORK_ERROR)
+        else -> AuthResult(error = AuthError.UNKNOWN_ERROR)
+    }
+
+    private fun loginSuccess(body: LoginResponse?, login: String): AuthResult = when {
+        !body?.token.isNullOrBlank() -> {
+            tokenManager.saveToken(body!!.token!!)
+            AuthResult(error = AuthError.OK, userId = tokenManager.getUserId(), userName = login)
+        }
+        !body?.passwordChangeToken.isNullOrBlank() -> AuthResult(
+            error = AuthError.PASSWORD_CHANGE_REQUIRED,
+            passwordChangeToken = body!!.passwordChangeToken
+        )
+        else -> AuthResult(error = AuthError.SERVER_ERROR)
+    }
+
+    private fun loginHttpError(code: Int, errorBody: String?): AuthResult = when (code) {
+        400 -> parseCaptchaOrValidation(errorBody)
+        401 -> parseInvalidCredentials(errorBody)
+        423 -> parseLocked(errorBody)
+        502 -> AuthResult(error = AuthError.EMAIL_DELIVERY_FAILED)
+        else -> AuthResult(error = AuthError.SERVER_ERROR)
+    }
+
+    private fun loginResult(response: retrofit2.Response<LoginResponse>, login: String): AuthResult =
+        when (response.code()) {
+            200 -> loginSuccess(response.body(), login)
+            202 -> AuthResult(
+                error = AuthError.TWO_FACTOR_REQUIRED,
+                challengeId = response.body()?.challengeId,
+                channel = response.body()?.channel,
+                emailMasked = response.body()?.emailMasked,
+                resendAvailableInSeconds = response.body()?.resendAvailableInSeconds ?: 60,
+                codeExpiresInSeconds = response.body()?.codeExpiresInSeconds ?: 300
+            )
+            else -> loginHttpError(response.code(), response.errorBody()?.string())
+        }
+
+    private fun resendResult(
+        response: retrofit2.Response<ResendTwoFactorResponse>,
+        challengeId: String,
+    ): AuthResult {
+        val body = response.body()
+        return when (response.code()) {
+            202 -> AuthResult(
+                error = AuthError.OK,
+                challengeId = body?.challengeId ?: challengeId,
+                emailMasked = body?.emailMasked,
+                resendAvailableInSeconds = body?.resendAvailableInSeconds ?: 60,
+                codeExpiresInSeconds = body?.codeExpiresInSeconds ?: 300
+            )
+            429 -> resendTooSoon(response)
+            400 -> AuthResult(error = AuthError.CHALLENGE_EXPIRED)
+            502 -> AuthResult(error = AuthError.EMAIL_DELIVERY_FAILED)
+            else -> AuthResult(error = AuthError.SERVER_ERROR)
+        }
+    }
+
+    private fun resendTooSoon(response: retrofit2.Response<ResendTwoFactorResponse>): AuthResult {
+        val parsed = parseResendBody(response.errorBody()?.string())
+        return AuthResult(error = AuthError.RESEND_TOO_SOON, retryAfterSeconds = parsed?.retryAfterSeconds ?: 60)
+    }
+
+    private fun verifySuccess(body: LoginResponse?): AuthResult = when {
+        !body?.token.isNullOrBlank() -> {
+            tokenManager.saveToken(body!!.token!!)
+            AuthResult(error = AuthError.OK, userId = tokenManager.getUserId())
+        }
+        !body?.passwordChangeToken.isNullOrBlank() -> AuthResult(
+            error = AuthError.PASSWORD_CHANGE_REQUIRED,
+            passwordChangeToken = body!!.passwordChangeToken
+        )
+        else -> AuthResult(error = AuthError.SERVER_ERROR)
     }
 
     private fun parseCaptchaOrValidation(errorBody: String?): AuthResult {

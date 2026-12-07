@@ -1,0 +1,35 @@
+# =============================================================================
+# ЛР7 — конфиг статического анализа бэкенда (vidayapi), detekt 1.23.8.
+#
+# buildUponDefaultConfig = false: включаем ТОЛЬКО то, что требует ЛР7 —
+#   • CyclomaticComplexMethod с порогом 10;
+#   • detekt-formatting (= ktlint 0.50.0) как официальный Kotlin code style.
+# Остальные стандартные правила detekt (MagicNumber, ReturnCount, LongMethod…)
+# не являются требованиями ЛР7 и здесь не проверяются: иначе легаси-код
+# утонул бы в сотнях замечаний, не относящихся к заданию.
+# =============================================================================
+build:
+  maxIssues: 0
+  excludeCorrectable: false
+
+config:
+  validation: true
+  warningsAsErrors: true
+
+complexity:
+  active: true
+  CyclomaticComplexMethod:
+    active: true
+    # Требование ЛР7: максимум 10.
+    threshold: 10
+    ignoreSingleWhenExpression: false
+    ignoreSimpleWhenEntries: false
+    ignoreNestingFunctions: false
+    # Единственное исключение — unit-test fake JDBC-драйвера: его `when`-диспетчеры
+    # на 20–26 методов интерфейса не являются бизнес-логикой и не рефакторятся.
+    excludes:
+      - "**/InMemoryPostgresDataSource.kt"
+
+# ktlint ruleset, поставляемый с detekt: официальный стиль Kotlin.
+formatting:
+  active: true

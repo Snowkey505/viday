@@ -76,6 +76,23 @@ build-vidayapi ─► unit-vidayapi ─► integration-vidayapi ─► e2e-viday
 
 ---
 
+## ЛР7 — статический анализ до тестов и коммитов
+
+В обоих проектах (`viday/` и `vidayapi/`) подключены **detekt 1.23.8**
+(Cyclomatic Complexity ≤ 10 + ktlint style) и проверка сложности по Холстеду
+(`quality/halstead_check.py`, порог объёма V ≤ 6200):
+
+```bash
+(cd viday && ./gradlew --no-daemon detekt halsteadCheck)
+(cd vidayapi && ./gradlew --no-daemon detekt halsteadCheck)
+bash scripts/install-quality-hooks.sh    # pre-commit: те же задачи, --no-verify обходит
+```
+
+В CI это джоб `static-analysis`, от которого зависят все тестовые джобы.
+Подробности — [vidayapi/docs/lr7.md](vidayapi/docs/lr7.md).
+
+---
+
 ## Проверка локально (без CI)
 
 ```bash

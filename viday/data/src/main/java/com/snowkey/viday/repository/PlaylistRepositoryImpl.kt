@@ -162,18 +162,8 @@ class PlaylistRepositoryImpl(
                 request = AddContentToPlaylistRequest(contentId, position)
             )
             PlaylistResult(error = PlaylistError.OK)
-        } catch (e: HttpException) {
-            when (e.code()) {
-                401 -> PlaylistResult(error = PlaylistError.ACCESS_ERROR)
-                403 -> PlaylistResult(error = PlaylistError.FORBIDDEN)
-                404 -> PlaylistResult(error = PlaylistError.NOT_FOUND)
-                409 -> PlaylistResult(error = PlaylistError.CONTENT_ALREADY_EXISTS)
-                else -> PlaylistResult(error = PlaylistError.SERVER_ERROR)
-            }
-        } catch (e: IOException) {
-            PlaylistResult(error = PlaylistError.NETWORK_ERROR)
         } catch (e: Exception) {
-            PlaylistResult(error = PlaylistError.UNKNOWN_ERROR)
+            playlistFailure(e)
         }
     }
 
@@ -258,4 +248,17 @@ class PlaylistRepositoryImpl(
             ownerId = ownerId
         )
     }
+    // ЛР7: обработка ошибок вынесена из addContentToPlaylist (CC 10 -> 8).
+    private fun playlistFailure(e: Throwable): PlaylistResult = when (e) {
+        is HttpException -> when (e.code()) {
+            401 -> PlaylistResult(error = PlaylistError.ACCESS_ERROR)
+            403 -> PlaylistResult(error = PlaylistError.FORBIDDEN)
+            404 -> PlaylistResult(error = PlaylistError.NOT_FOUND)
+            409 -> PlaylistResult(error = PlaylistError.CONTENT_ALREADY_EXISTS)
+            else -> PlaylistResult(error = PlaylistError.SERVER_ERROR)
+        }
+        is IOException -> PlaylistResult(error = PlaylistError.NETWORK_ERROR)
+        else -> PlaylistResult(error = PlaylistError.UNKNOWN_ERROR)
+    }
+
 }

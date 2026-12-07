@@ -13,72 +13,145 @@ class UserSession(
     private val seed: SeedData,
     private val http: LoadHttpClient,
 ) {
+    /**
+     * ЛР7: исходный метод имел Cyclomatic Complexity 37. Разбор action и
+     * инъекции ошибок вынесены в helper'ы; порядок запросов и break-условия
+     * сохранены побайтово.
+     */
     suspend fun execute(workerId: Int, iteration: Long, phase: String) {
         if (config.workload == "public") {
             executePublic(workerId, iteration, phase)
             return
         }
-        val sessionSeed = workerId * 1_000_003L + iteration
-        val username = seed.users.pick(sessionSeed)
-        val videoId = seed.videoIds.pick(sessionSeed)
-        val playlistId = seed.playlistIds.pick(sessionSeed shr 3)
-        val creatorId = seed.creatorIds.pick(sessionSeed shr 5)
+        val seedValue = workerId * 1_000_003L + iteration
+        val username = seed.users.pick(seedValue)
+        val videoId = seed.videoIds.pick(seedValue)
+        val playlistId = seed.playlistIds.pick(seedValue shr 3)
+        val creatorId = seed.creatorIds.pick(seedValue shr 5)
         val errorCount = (config.errorRate * 10).toInt()
-        val actions = when (10 - errorCount) {
-            10 -> listOf("login", "feed", "video", "playlist", "available", "create", "add", "delete", "follow", "unfollow")
-            9 -> listOf("login", "feed", "video", "available", "create", "add", "delete", "follow", "unfollow")
-            else -> listOf("login", "feed", "video", "available", "playlist", "create", "add", "delete")
+        val actions = actionsFor(errorCount)
+        val state = SessionState()
+
+        for (action in actions) {
+            if (!performAction(action, username, videoId, playlistId, creatorId, workerId, iteration, phase, state)) break
         }
 
+        injectErrors(errorCount, seedValue, username, phase, state.token)
+    }
+
+    private suspend fun performAction(
+        action: String,
+        username: String,
+        videoId: Int,
+        playlistId: Int,
+        creatorId: Int,
+        workerId: Int,
+        iteration: Long,
+        phase: String,
+        state: SessionState,
+    ): Boolean {
+        val proceed = when (action) {
+            "login" -> loginAction(username, phase, state)
+            else -> executeReadAction(action, videoId, playlistId, phase, state)
+                ?: executeWriteAction(action, videoId, creatorId, workerId, iteration, phase, state)
+                ?: true
+        }
+        return proceed && !shouldBreak(action, state.token)
+    }
+
+    private fun actionsFor(errorCount: Int) = when (10 - errorCount) {
+        10 -> listOf("login", "feed", "video", "playlist", "available", "create", "add", "delete", "follow", "unfollow")
+        9 -> listOf("login", "feed", "video", "available", "create", "add", "delete", "follow", "unfollow")
+        else -> listOf("login", "feed", "video", "available", "playlist", "create", "add", "delete")
+    }
+
+    private class SessionState {
         var token: String? = null
         var newPlaylistId: Int? = null
-        for (action in actions) {
-            when (action) {
-                "login" -> {
-                    val response = http.request(
-                        "POST", "/api/auth/login", "login", phase,
-                        body = json("username" to username, "password" to config.password),
-                    )
-                    if (response.status == 200) token = response.jsonString("token") else break
-                }
-                "feed" -> http.request("GET", "/api/videos?page=0&size=20", "feed", phase)
-                "video" -> http.request("GET", "/api/videos/$videoId", "video_detail", phase)
-                "available" -> token?.let {
-                    http.request("GET", "/api/playlists/available", "available_playlists", phase, it)
-                }
-                "playlist" -> token?.let {
-                    http.request("GET", "/api/playlists/$playlistId", "playlist_detail", phase, it)
-                }
-                "create" -> token?.let {
-                    val name = "lt-${config.runId}-$workerId-$iteration-${System.currentTimeMillis()}"
-                    val response = http.request(
-                        "POST", "/api/playlists", "create_playlist", phase, it,
-                        json("name" to name, "accessType" to "PUBLIC"),
-                    )
-                    if (response.status == 201) newPlaylistId = response.jsonInt("id")
-                }
-                "add" -> if (token != null && newPlaylistId != null) {
-                    http.request(
-                        "POST", "/api/playlists/$newPlaylistId/contents", "add_content", phase, token,
-                        json("contentId" to videoId, "position" to 1),
-                    )
-                }
-                "delete" -> if (token != null && newPlaylistId != null) {
-                    http.request("DELETE", "/api/playlists/$newPlaylistId", "delete_playlist", phase, token)
-                    newPlaylistId = null
-                }
-                "follow" -> token?.let {
-                    http.request("POST", "/api/users/$creatorId/follow", "follow", phase, it)
-                }
-                "unfollow" -> token?.let {
-                    http.request("DELETE", "/api/users/$creatorId/follow", "unfollow", phase, it)
-                }
-            }
-            if (action != "login" && action != "feed" && action != "video" && token == null) break
-        }
+    }
 
+    private suspend fun loginAction(username: String, phase: String, state: SessionState): Boolean {
+        val response = http.request(
+            "POST", "/api/auth/login", "login", phase,
+            body = json("username" to username, "password" to config.password),
+        )
+        if (response.status != 200) return false
+        state.token = response.jsonString("token")
+        return true
+    }
+
+    /** null — action не относится к чтению и должен обработаться write-helper'ом. */
+    private suspend fun executeReadAction(
+        action: String,
+        videoId: Int,
+        playlistId: Int,
+        phase: String,
+        state: SessionState,
+    ): Boolean? = when (action) {
+        "feed" -> { http.request("GET", "/api/videos?page=0&size=20", "feed", phase); true }
+        "video" -> { http.request("GET", "/api/videos/$videoId", "video_detail", phase); true }
+        "available" -> { state.token?.let { http.request("GET", "/api/playlists/available", "available_playlists", phase, it) }; true }
+        "playlist" -> { state.token?.let { http.request("GET", "/api/playlists/$playlistId", "playlist_detail", phase, it) }; true }
+        else -> null
+    }
+
+    /** null — action не относится к записи. */
+    private suspend fun executeWriteAction(
+        action: String,
+        videoId: Int,
+        creatorId: Int,
+        workerId: Int,
+        iteration: Long,
+        phase: String,
+        state: SessionState,
+    ): Boolean? = when (action) {
+        "create" -> { createPlaylist(workerId, iteration, phase, state); true }
+        "add" -> { addContent(videoId, phase, state); true }
+        "delete" -> { deletePlaylist(phase, state); true }
+        "follow" -> { state.token?.let { http.request("POST", "/api/users/$creatorId/follow", "follow", phase, it) }; true }
+        "unfollow" -> { state.token?.let { http.request("DELETE", "/api/users/$creatorId/follow", "unfollow", phase, it) }; true }
+        else -> null
+    }
+
+    private suspend fun createPlaylist(workerId: Int, iteration: Long, phase: String, state: SessionState) {
+        state.token?.let {
+            val name = "lt-${config.runId}-$workerId-$iteration-${System.currentTimeMillis()}"
+            val response = http.request(
+                "POST", "/api/playlists", "create_playlist", phase, it,
+                json("name" to name, "accessType" to "PUBLIC"),
+            )
+            if (response.status == 201) state.newPlaylistId = response.jsonInt("id")
+        }
+    }
+
+    private suspend fun addContent(videoId: Int, phase: String, state: SessionState) {
+        if (state.token != null && state.newPlaylistId != null) {
+            http.request(
+                "POST", "/api/playlists/${state.newPlaylistId}/contents", "add_content", phase, state.token,
+                json("contentId" to videoId, "position" to 1),
+            )
+        }
+    }
+
+    private suspend fun deletePlaylist(phase: String, state: SessionState) {
+        if (state.token != null && state.newPlaylistId != null) {
+            http.request("DELETE", "/api/playlists/${state.newPlaylistId}", "delete_playlist", phase, state.token)
+            state.newPlaylistId = null
+        }
+    }
+
+    private fun shouldBreak(action: String, token: String?): Boolean =
+        action != "login" && action != "feed" && action != "video" && token == null
+
+    private suspend fun injectErrors(
+        errorCount: Int,
+        seedValue: Long,
+        username: String,
+        phase: String,
+        token: String?,
+    ) {
         repeat(errorCount) { index ->
-            when (((sessionSeed + index) % ERROR_TYPES.size).toInt()) {
+            when (((seedValue + index) % ERROR_TYPES.size).toInt()) {
                 0 -> http.request(
                     "POST", "/api/auth/login", "error_invalid_login", phase,
                     body = json("username" to username, "password" to "definitely-wrong-password"),
@@ -86,7 +159,7 @@ class UserSession(
                 )
                 1 -> http.request(
                     "POST", "/api/playlists", "error_unauthorized_playlist", phase,
-                    body = json("name" to "unauthorized-$sessionSeed", "accessType" to "PUBLIC"),
+                    body = json("name" to "unauthorized-$seedValue", "accessType" to "PUBLIC"),
                     injectedError = true,
                 )
                 2 -> http.request(

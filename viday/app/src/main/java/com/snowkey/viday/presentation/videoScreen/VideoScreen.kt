@@ -105,38 +105,8 @@ fun VideoScreen(
 
     if (isLandscape) {
         Box(modifier = Modifier.fillMaxSize()) {
-            when (state) {
-                is VideoUiState.Loading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
+            if (!VideoStatePlaceholder(state)) {
 
-                is VideoUiState.Error -> {
-                    val errorState = state as VideoUiState.Error
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = stringResource(errorState.messageResId),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(onClick = { errorState.onRepeat.invoke() }) {
-                                Text(stringResource(R.string.repeat))
-                            }
-                        }
-                    }
-                }
-
-                is VideoUiState.Done -> {
                     if (video != null) {
                         VideoPlayer(
                             videoUrl = video!!.source,
@@ -148,7 +118,6 @@ fun VideoScreen(
                             }
                         )
                     }
-                }
             }
         }
     } else {
@@ -188,38 +157,8 @@ fun VideoScreen(
                     .fillMaxSize()
                     .padding(contentPadding)
             ) {
-                when (state) {
-                    is VideoUiState.Loading -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
-                    }
+                if (!VideoStatePlaceholder(state)) {
 
-                    is VideoUiState.Error -> {
-                        val errorState = state as VideoUiState.Error
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = stringResource(errorState.messageResId),
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Button(onClick = { errorState.onRepeat.invoke() }) {
-                                    Text(stringResource(R.string.repeat))
-                                }
-                            }
-                        }
-                    }
-
-                    is VideoUiState.Done -> {
                         if (video != null) {
                             VideoScreenContent(
                                 video = video!!,
@@ -229,10 +168,39 @@ fun VideoScreen(
                                 onBack = { navController.popBackStack() }
                             )
                         }
-                    }
                 }
             }
         }
+    }
+}
+
+// ЛР7: состояния Loading/Error вынесены из VideoScreen (было CC 13).
+// Возвращает true, если состояние уже отрисовано плейсхолдером.
+@Composable
+private fun VideoStatePlaceholder(state: VideoUiState): Boolean {
+    when (state) {
+        is VideoUiState.Loading -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            return true
+        }
+        is VideoUiState.Error -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = stringResource(state.messageResId),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(onClick = { state.onRepeat.invoke() }) {
+                        Text(stringResource(R.string.repeat))
+                    }
+                }
+            }
+            return true
+        }
+        is VideoUiState.Done -> return false
     }
 }
 

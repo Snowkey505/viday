@@ -119,20 +119,7 @@ class LoginViewModel(
                 )
                 when (response.error) {
                     AuthError.OK -> onAuthenticated(response.userId)
-                    AuthError.TWO_FACTOR_REQUIRED -> {
-                        captchaId = null
-                        _captchaAnswerField.value = ""
-                        _twoFactorCodeField.value = ""
-                        _uiState.value = LoginUiState.TwoFactorRequired(
-                            challengeId = response.challengeId.orEmpty(),
-                            channel = response.channel.orEmpty(),
-                            emailMasked = response.emailMasked.orEmpty(),
-                            resendAvailableInSeconds = response.resendAvailableInSeconds ?: 60,
-                            codeExpiresInSeconds = response.codeExpiresInSeconds ?: 300
-                        )
-                        startResendCountdown(response.resendAvailableInSeconds ?: 60)
-                    }
-
+                    AuthError.TWO_FACTOR_REQUIRED -> enterTwoFactor(response)
                     AuthError.CAPTCHA_REQUIRED -> showCaptcha(
                         R.string.captcha_required,
                         response.attemptsRemaining,
@@ -186,31 +173,49 @@ class LoginViewModel(
             _uiState.value = LoginUiState.Loading
             try {
                 val response = verifyTwoFactorUseCase(challengeId, _twoFactorCodeField.value.trim())
-                when (response.error) {
-                    AuthError.OK -> onAuthenticated(response.userId)
-                    AuthError.PASSWORD_CHANGE_REQUIRED -> _uiState.value =
-                        LoginUiState.PasswordChangeRequired(
-                            token = response.passwordChangeToken.orEmpty()
-                        )
-
-                    AuthError.INVALID_CREDENTIALS -> {
-                        _snackbarMessage.value = R.string.invalid_code
-                        _uiState.value = current ?: LoginUiState.Idle
-                    }
-
-                    AuthError.CHALLENGE_EXPIRED -> {
-                        _snackbarMessage.value = R.string.code_expired
-                        stopResendCountdown()
-                        _uiState.value = LoginUiState.Idle
-                    }
-
-                    else -> {
-                        _snackbarMessage.value = response.error.toErrorMessageId()
-                        _uiState.value = current ?: LoginUiState.Idle
-                    }
-                }
+                handleVerifyResponse(response, current)
             } catch (e: Exception) {
                 _snackbarMessage.value = R.string.login_error
+                _uiState.value = current ?: LoginUiState.Idle
+            }
+        }
+    }
+
+    // ЛР7: ветка 2FA и разбор ответа verify вынесены (было CC 12 и 10).
+    private fun enterTwoFactor(response: com.snowkey.viday.model.AuthResult) {
+        captchaId = null
+        _captchaAnswerField.value = ""
+        _twoFactorCodeField.value = ""
+        val seconds = response.resendAvailableInSeconds ?: 60
+        _uiState.value = LoginUiState.TwoFactorRequired(
+            challengeId = response.challengeId.orEmpty(),
+            channel = response.channel.orEmpty(),
+            emailMasked = response.emailMasked.orEmpty(),
+            resendAvailableInSeconds = seconds,
+            codeExpiresInSeconds = response.codeExpiresInSeconds ?: 300
+        )
+        startResendCountdown(seconds)
+    }
+
+    private fun handleVerifyResponse(
+        response: com.snowkey.viday.model.AuthResult,
+        current: LoginUiState.TwoFactorRequired?,
+    ) {
+        when (response.error) {
+            AuthError.OK -> onAuthenticated(response.userId)
+            AuthError.PASSWORD_CHANGE_REQUIRED -> _uiState.value =
+                LoginUiState.PasswordChangeRequired(token = response.passwordChangeToken.orEmpty())
+            AuthError.INVALID_CREDENTIALS -> {
+                _snackbarMessage.value = R.string.invalid_code
+                _uiState.value = current ?: LoginUiState.Idle
+            }
+            AuthError.CHALLENGE_EXPIRED -> {
+                _snackbarMessage.value = R.string.code_expired
+                stopResendCountdown()
+                _uiState.value = LoginUiState.Idle
+            }
+            else -> {
+                _snackbarMessage.value = response.error.toErrorMessageId()
                 _uiState.value = current ?: LoginUiState.Idle
             }
         }
@@ -222,35 +227,7 @@ class LoginViewModel(
         viewModelScope.launch {
             try {
                 val response = resendTwoFactorUseCase(challengeId)
-                when (response.error) {
-                    AuthError.OK -> {
-                        _snackbarMessage.value = R.string.code_resent
-                        val seconds = response.resendAvailableInSeconds ?: 60
-                        if (current != null) {
-                            _uiState.value = current.copy(
-                                resendAvailableInSeconds = seconds,
-                                codeExpiresInSeconds = response.codeExpiresInSeconds
-                                    ?: current.codeExpiresInSeconds
-                            )
-                        }
-                        startResendCountdown(seconds)
-                    }
-
-                    AuthError.RESEND_TOO_SOON -> {
-                        _snackbarMessage.value = R.string.resend_too_soon
-                        startResendCountdown(response.retryAfterSeconds ?: 60)
-                    }
-
-                    AuthError.EMAIL_DELIVERY_FAILED -> {
-                        _snackbarMessage.value = R.string.email_delivery_error
-                        _uiState.value = current ?: LoginUiState.Idle
-                    }
-
-                    else -> {
-                        _snackbarMessage.value = response.error.toErrorMessageId()
-                        _uiState.value = current ?: LoginUiState.Idle
-                    }
-                }
+                handleResendResponse(response, current)
             } catch (e: Exception) {
                 _snackbarMessage.value = R.string.network_error
                 _uiState.value = current ?: LoginUiState.Idle
@@ -332,6 +309,46 @@ class LoginViewModel(
         captchaId = null
         _captchaAnswerField.value = ""
         _uiState.value = LoginUiState.Success(userId ?: 0L)
+    }
+
+    // ЛР7: успешный resend вынесен в отдельный helper (CC handleResendResponse 11 -> 6).
+    private fun applyResendOk(
+        response: com.snowkey.viday.model.AuthResult,
+        current: LoginUiState.TwoFactorRequired?,
+    ) {
+
+                _snackbarMessage.value = R.string.code_resent
+                val seconds = response.resendAvailableInSeconds ?: 60
+                if (current != null) {
+                    _uiState.value = current.copy(
+                        resendAvailableInSeconds = seconds,
+                        codeExpiresInSeconds = response.codeExpiresInSeconds
+                            ?: current.codeExpiresInSeconds
+                    )
+                }
+                startResendCountdown(seconds)
+                }
+
+    // ЛР7: разбор ответа resend вынесен из resendTwoFactor (было CC 14).
+    private fun handleResendResponse(
+        response: com.snowkey.viday.model.AuthResult,
+        current: LoginUiState.TwoFactorRequired?,
+    ) {
+        when (response.error) {
+            AuthError.OK -> applyResendOk(response, current)
+            AuthError.RESEND_TOO_SOON -> {
+                _snackbarMessage.value = R.string.resend_too_soon
+                startResendCountdown(response.retryAfterSeconds ?: 60)
+            }
+            AuthError.EMAIL_DELIVERY_FAILED -> {
+                _snackbarMessage.value = R.string.email_delivery_error
+                _uiState.value = current ?: LoginUiState.Idle
+            }
+            else -> {
+                _snackbarMessage.value = response.error.toErrorMessageId()
+                _uiState.value = current ?: LoginUiState.Idle
+            }
+        }
     }
 
     private fun startResendCountdown(seconds: Int) {

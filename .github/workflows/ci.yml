@@ -59,6 +59,55 @@ permissions:
 
 jobs:
   # ---------------------------------------------------------------------------
+  # STAGE 0.5 (ЛР7): статический анализ ДО запуска любых тестов.
+  # detekt: Cyclomatic Complexity <= 10 + ktlint style; halsteadCheck: метрики
+  # сложности по Холстеду. Оба проекта — мобильный и бэкенд.
+  # pre-commit ("ЛР7" в .githooks/pre-commit) — те же самые задачи локально.
+  # ---------------------------------------------------------------------------
+  static-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Gradle (mobile + backend)
+        uses: actions/cache@v4
+        with:
+          path: |
+            viday/.gradle/caches
+            viday/.gradle/wrapper
+            viday/.android-sdk
+            vidayapi/.gradle-ci
+          key: lr7-static-v1-${{ hashFiles('viday/build.gradle.kts', 'viday/gradle/libs.versions.toml', 'viday/config/detekt/detekt.yml', 'vidayapi/build.gradle.kts', 'vidayapi/config/detekt/detekt.yml', 'quality/halstead_check.py') }}
+      - name: Install Android SDK (нужен для конфигурации AGP)
+        run: bash scripts/ci-install-sdk.sh
+        working-directory: viday
+        env:
+          ANDROID_HOME: ${{ github.workspace }}/viday/.android-sdk
+      - name: Mobile — detekt (Cyclomatic + ktlint) and Halstead
+        run: ./gradlew --no-daemon --console=plain detekt halsteadCheck
+        working-directory: viday
+        env:
+          ANDROID_HOME: ${{ github.workspace }}/viday/.android-sdk
+          ANDROID_SDK_ROOT: ${{ github.workspace }}/viday/.android-sdk
+          GRADLE_USER_HOME: ${{ github.workspace }}/viday/.gradle
+      - name: Backend — detekt (Cyclomatic + ktlint) and Halstead
+        run: ./gradlew --no-daemon --console=plain detekt halsteadCheck
+        working-directory: vidayapi
+        env:
+          GRADLE_USER_HOME: ${{ github.workspace }}/vidayapi/.gradle-ci
+      - name: Upload static analysis reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lr7-static-analysis
+          path: |
+            viday/**/build/reports/detekt/**
+            viday/build/reports/halstead.json
+            vidayapi/**/build/reports/detekt/**
+            vidayapi/build/reports/halstead.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
   # STAGE 0: образы для CI (build-vidayapi) — ОДИН раз, дальше только pull
   # ---------------------------------------------------------------------------
   build-vidayapi:
@@ -103,6 +152,8 @@ jobs:
   # (unit-viday сам ставит Android SDK из кэша).
   # ---------------------------------------------------------------------------
   unit-viday:
+    # ЛР7: статический анализ обязательно до тестов.
+    needs: [static-analysis]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -194,7 +245,8 @@ jobs:
           ANDROID_SDK_ROOT: ${{ github.workspace }}/viday/.android-sdk
 
   unit-vidayapi:
-    needs: [build-vidayapi]
+    # ЛР7: статический анализ обязательно до тестов.
+    needs: [build-vidayapi, static-analysis]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -311,7 +363,7 @@ jobs:
   # Запускается ПАРАЛЛЕЛЬНО с unit-vidayapi: зависит только от образов.
   # ---------------------------------------------------------------------------
   integration-vidayapi:
-    needs: [build-vidayapi]
+    needs: [build-vidayapi, static-analysis]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -515,7 +567,8 @@ jobs:
   # из CI/CD» и даёт данные для отчёта по ресурсам.
   # ---------------------------------------------------------------------------
   tracing-vidayapi:
-    needs: [build-vidayapi]
+    # ЛР7: статический анализ обязательно до тестов (в т.ч. TracingOverheadTest).
+    needs: [build-vidayapi, static-analysis]
     runs-on: ubuntu-latest
     defaults:
       run:

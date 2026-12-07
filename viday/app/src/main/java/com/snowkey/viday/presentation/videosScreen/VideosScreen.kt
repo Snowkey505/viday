@@ -43,6 +43,26 @@ import com.snowkey.viday.presentation.videosScreen.components.AddToPlaylistDialo
 import com.snowkey.viday.presentation.videosScreen.components.VideoItem
 import org.koin.androidx.compose.koinViewModel
 
+// ЛР7: обработка error-snackbar вынесена из VideosScreen (было CC 10).
+@OptIn(ExperimentalMaterial3Api::class)
+private suspend fun showErrorSnackbar(
+    host: SnackbarHostState,
+    errorState: VideosUiState.Error?,
+    errorMessage: String?,
+    actionLabel: String,
+) {
+    if (errorState == null || errorMessage == null) return
+    val result = host.showSnackbar(
+        message = errorMessage,
+        actionLabel = actionLabel,
+        duration = SnackbarDuration.Short,
+    )
+    when (result) {
+        SnackbarResult.ActionPerformed -> errorState.onRepeat.invoke()
+        SnackbarResult.Dismissed -> Unit
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideosScreen(
@@ -69,21 +89,12 @@ fun VideosScreen(
     }
 
     LaunchedEffect(errorState, errorMessage) {
-        if (errorState != null && errorMessage != null) {
-            val result = snackbarHostState.showSnackbar(
-                message = errorMessage,
-                actionLabel = actionLabelText,
-                duration = SnackbarDuration.Short
-            )
-
-            when (result) {
-                SnackbarResult.ActionPerformed -> {
-                    errorState.onRepeat.invoke()
-                }
-
-                SnackbarResult.Dismissed -> {}
-            }
-        }
+        showErrorSnackbar(
+            snackbarHostState,
+            errorState,
+            errorMessage,
+            actionLabelText,
+        )
     }
 
     LaunchedEffect(vm) {

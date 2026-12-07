@@ -41,22 +41,26 @@ class FFmpegVideoProcessor : VideoProcessor {
                 return Error.InvalidInput.left()
             }
 
-            val parts = output.split(",")
-            if (parts.size < 3) {
-                return Error.InvalidInput.left()
-            }
-
-            val width = parts[0].toIntOrNull() ?: 1920
-            val height = parts[1].toIntOrNull() ?: 1080
-            val duration = parts[2].toDoubleOrNull()?.toInt() ?: 0
-            val bitrate = parts.getOrNull(3)?.toIntOrNull() ?: ((fileSize * 8) / maxOf(duration, 1)).toInt()
-
-            return VideoMetadata(duration, width, height, bitrate).right()
+            val metadata = parseMetadata(output, fileSize)
+                ?: return Error.InvalidInput.left()
+            return metadata.right()
 
         } catch (e: Exception) {
             return Error.StorageFailure.left()
         } finally {
             tempFile.delete()
         }
+    }
+
+    // ЛР7: разбор вывода ffprobe вынесен — у analyze была Cyclomatic
+    // Complexity 10 (порог 10). Формат и значения по умолчанию не меняются.
+    private fun parseMetadata(output: String, fileSize: Long): VideoMetadata? {
+        val parts = output.split(",")
+        if (parts.size < 3) return null
+        val width = parts[0].toIntOrNull() ?: 1920
+        val height = parts[1].toIntOrNull() ?: 1080
+        val duration = parts[2].toDoubleOrNull()?.toInt() ?: 0
+        val bitrate = parts.getOrNull(3)?.toIntOrNull() ?: ((fileSize * 8) / maxOf(duration, 1)).toInt()
+        return VideoMetadata(duration, width, height, bitrate)
     }
 }

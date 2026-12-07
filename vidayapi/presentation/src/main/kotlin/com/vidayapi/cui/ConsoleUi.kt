@@ -41,48 +41,65 @@ class ConsoleUi(
 
     private var currentToken: String? = null
 
+    /**
+     * ЛР7: исходный цикл меню имел Cyclomatic Complexity 19. Печать меню и
+     * диспетчеризация вынесены в helper'ы, поведение консоли не меняется.
+     */
     override fun run(vararg args: String) {
         println("VidayApi Console")
         val scanner = Scanner(System.`in`)
-
         while (true) {
-            val role = getCurrentRole()
-            println("\nCurrent: ${getCurrentUsername() ?: "guest"} (${role?.name ?: "GUEST"})")
-            println("1. Login")
-            println("2. Register user")
-            println("3. Create playlist")
-            println("4. Delete playlist")
-            println("5. Add content to playlist")
-            println("6. Remove content from playlist")
-            println("7. Follow creator")
-            println("8. Unfollow creator")
-            println("9. Upload video")
-            println("10. Upload test video")
-            println("11. Activate channel")
-            println("12. Logout")
-            println("0. Exit")
-            print("Choose: ")
-
-            when (scanner.nextLine()) {
-                "1" -> loginFlow(scanner)
-                "2" -> registerUserFlow(scanner)
-                "3" -> createPlaylistFlow(scanner)
-                "4" -> deletePlaylistFlow(scanner)
-                "5" -> addContentToPlaylistFlow(scanner)
-                "6" -> removeContentFromPlaylistFlow(scanner)
-                "7" -> followCreatorFlow(scanner)
-                "8" -> unfollowCreatorFlow(scanner)
-                "9" -> uploadVideoFlow(scanner)
-                "10" -> uploadTestVideo()
-                "11" -> activateChannelFlow()
-                "12" -> logoutFlow()
-                "0" -> {
-                    println("Goodbye!")
-                    break
-                }
-                else -> println("Unknown option")
-            }
+            printMenu()
+            if (!dispatch(scanner.nextLine(), scanner)) break
         }
+    }
+
+    private fun printMenu() {
+        val role = getCurrentRole()
+        println("\nCurrent: ${getCurrentUsername() ?: "guest"} (${role?.name ?: "GUEST"})")
+        println("1. Login")
+        println("2. Register user")
+        println("3. Create playlist")
+        println("4. Delete playlist")
+        println("5. Add content to playlist")
+        println("6. Remove content from playlist")
+        println("7. Follow creator")
+        println("8. Unfollow creator")
+        println("9. Upload video")
+        println("10. Upload test video")
+        println("11. Activate channel")
+        println("12. Logout")
+        println("0. Exit")
+        print("Choose: ")
+    }
+
+    /** false — пользователь выбрал выход. */
+    private fun dispatch(option: String, scanner: Scanner): Boolean = when (option) {
+        "1", "2", "3", "4", "5", "6" -> { dispatchFirstHalf(option, scanner); true }
+        "7", "8", "9", "10", "11", "12" -> { dispatchSecondHalf(option, scanner); true }
+        "0" -> { println("Goodbye!"); false }
+        else -> { println("Unknown option"); true }
+    }
+
+    // ЛР7: dispatch с 15 ветвями разделён на две половины (порог 10).
+    private fun dispatchFirstHalf(option: String, scanner: Scanner) = when (option) {
+        "1" -> loginFlow(scanner)
+        "2" -> registerUserFlow(scanner)
+        "3" -> createPlaylistFlow(scanner)
+        "4" -> deletePlaylistFlow(scanner)
+        "5" -> addContentToPlaylistFlow(scanner)
+        "6" -> removeContentFromPlaylistFlow(scanner)
+        else -> Unit
+    }
+
+    private fun dispatchSecondHalf(option: String, scanner: Scanner) = when (option) {
+        "7" -> followCreatorFlow(scanner)
+        "8" -> unfollowCreatorFlow(scanner)
+        "9" -> uploadVideoFlow(scanner)
+        "10" -> uploadTestVideo()
+        "11" -> activateChannelFlow()
+        "12" -> logoutFlow()
+        else -> Unit
     }
 
     private fun getCurrentUsername(): String? {
@@ -223,6 +240,16 @@ class ConsoleUi(
         )
     }
 
+    // ЛР7: чтение числа вынесено — у addContentToPlaylistFlow была Cyclomatic
+    // Complexity 11 из-за повторяющихся `?: run { ... }`.
+    private fun readPositiveInt(scanner: Scanner, prompt: String, error: String): Int? {
+        print(prompt)
+        return scanner.nextLine().toIntOrNull() ?: run {
+            println(error)
+            null
+        }
+    }
+
     private fun addContentToPlaylistFlow(scanner: Scanner) {
         val token = currentToken
         if (token == null) {
@@ -235,28 +262,12 @@ class ConsoleUi(
                 return
             }
 
-        print("Playlist id: ")
-        val playlistId =
-            scanner.nextLine().toIntOrNull() ?: run {
-                println("Invalid playlist id")
-                return
-            }
+        val playlistId = readPositiveInt(scanner, "Playlist id: ", "Invalid playlist id") ?: return
 
         if (!ensurePlaylistOwnedByCli(playlistId, userId)) return
 
-        print("Content id: ")
-        val contentId =
-            scanner.nextLine().toIntOrNull() ?: run {
-                println("Invalid content id")
-                return
-            }
-
-        print("Position (1-based): ")
-        val position =
-            scanner.nextLine().toIntOrNull() ?: run {
-                println("Invalid position")
-                return
-            }
+        val contentId = readPositiveInt(scanner, "Content id: ", "Invalid content id") ?: return
+        val position = readPositiveInt(scanner, "Position (1-based): ", "Invalid position") ?: return
 
         playlistRepository.addContentToPlaylist(contentId, playlistId, position).fold(
             onSuccess = { println("Content added to playlist.") },

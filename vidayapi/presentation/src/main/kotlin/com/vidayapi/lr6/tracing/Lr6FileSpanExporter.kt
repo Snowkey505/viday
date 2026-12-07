@@ -189,6 +189,13 @@ class Lr6FileSpanExporter(
         sb.append(',')
         str(sb, "scope", span.instrumentationScopeInfo.name)
         sb.append(',')
+        appendAttributes(sb, span)
+        appendEvents(sb, span)
+        return sb.toString()
+    }
+
+    // ЛР7: сериализация attributes/events вынесена из spanToJson (было CC 10).
+    private fun appendAttributes(sb: StringBuilder, span: SpanData) {
         sb.append("\"attributes\":{")
         var first = true
         span.attributes.forEach { key, value ->
@@ -196,7 +203,11 @@ class Lr6FileSpanExporter(
             first = false
             str(sb, key.key, value?.toString() ?: "")
         }
-        sb.append("},\"events\":[")
+        sb.append('}')
+    }
+
+    private fun appendEvents(sb: StringBuilder, span: SpanData) {
+        sb.append(",\"events\":[")
         var firstEvent = true
         for (event in span.events) {
             if (!firstEvent) sb.append(',')
@@ -206,17 +217,21 @@ class Lr6FileSpanExporter(
             sb.append(',')
             num(sb, "epochNanos", event.epochNanos)
             sb.append(',')
-            sb.append("\"attributes\":{")
-            var firstAttr = true
-            event.attributes.forEach { key, value ->
-                if (!firstAttr) sb.append(',')
-                firstAttr = false
-                str(sb, key.key, value?.toString() ?: "")
-            }
-            sb.append("}}")
+            appendAttributes(sb, event.attributes)
+            sb.append('}')
         }
         sb.append("]}")
-        return sb.toString()
+    }
+
+    private fun appendAttributes(sb: StringBuilder, attributes: io.opentelemetry.api.common.Attributes) {
+        sb.append("\"attributes\":{")
+        var first = true
+        attributes.forEach { key, value ->
+            if (!first) sb.append(',')
+            first = false
+            str(sb, key.key, value?.toString() ?: "")
+        }
+        sb.append('}')
     }
 
     private fun str(sb: StringBuilder, key: String, value: String) {

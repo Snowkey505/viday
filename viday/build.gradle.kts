@@ -4,4 +4,35 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.jetbrains.kotlin.jvm) apply false
     alias(libs.plugins.android.library) apply false
+    // ЛР7: статический анализ Kotlin (Cyclomatic Complexity <= 10 + ktlint style).
+    alias(libs.plugins.detekt) apply false
+}
+
+// ЛР7: метрики Холстеда для мобильного приложения (тот же скрипт, что и в бэке).
+tasks.register<Exec>("halsteadCheck") {
+    description = "ЛР7: проверка сложности по Холстеду для Kotlin-исходников приложения"
+    group = "verification"
+    workingDir = rootProject.projectDir
+    commandLine(
+        "python3",
+        rootProject.projectDir.parentFile.resolve("quality/halstead_check.py").absolutePath,
+        "--root", rootProject.projectDir.absolutePath,
+        "--json-out", "build/reports/halstead.json",
+    )
+}
+
+subprojects {
+    apply(plugin = "io.gitlab.arturbosch.detekt")
+
+    extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
+        config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+        buildUponDefaultConfig = false
+        allRules = false
+        parallel = true
+    }
+
+    dependencies {
+        // ktlint ruleset в составе detekt — официальный Kotlin code style.
+        add("detektPlugins", "io.gitlab.arturbosch.detekt:detekt-formatting:1.23.8")
+    }
 }

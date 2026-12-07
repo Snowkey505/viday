@@ -16,6 +16,7 @@ koinAndroidxCompose = "4.1.1"
 koinAndroid = "4.1.1"
 koinCore = "4.1.1"
 kotlin = "2.0.21"
+detekt = "1.23.8"
 kotlinxCoroutinesCore = "1.10.2"
 kotlinxSerializationJson = "1.6.0"
 composeBom = "2024.09.00"
@@ -77,4 +78,5 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 jetbrains-kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "jetbrainsKotlinJvm" }
 android-library = { id = "com.android.library", version.ref = "agp" }
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 

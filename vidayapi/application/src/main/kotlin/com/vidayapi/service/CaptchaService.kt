@@ -75,42 +75,53 @@ class CaptchaService(
 
     fun verify(username: String, captchaId: String?, answer: String?): Result<CaptchaVerification> {
         val normalized = normalizeUsername(username)
-        val id = captchaId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            ?: return CaptchaVerification.Expired.right()
-        val submitted = answer?.trim()?.uppercase()
-        if (submitted.isNullOrEmpty()) {
-            return CaptchaVerification.Invalid(0).right()
-        }
+        val id = parseCaptchaId(captchaId) ?: return CaptchaVerification.Expired.right()
+        val submitted = normalizeAnswer(answer) ?: return CaptchaVerification.Invalid(0).right()
 
         val now = OffsetDateTime.now()
         val found = authRepository.findCaptcha(id)
         if (found.isFailure) return Error.StorageFailure.left()
         val captcha = found.getOrNull() ?: return CaptchaVerification.Expired.right()
-
-        if (captcha.usernameNormalized != normalized ||
-            captcha.consumedAt != null ||
-            !captcha.expiresAt.isAfter(now) ||
-            captcha.attempts >= captcha.maxAttempts
-        ) {
-            return CaptchaVerification.Expired.right()
-        }
+        if (!isUsable(captcha, normalized, now)) return CaptchaVerification.Expired.right()
 
         if (!passwordEncoder.matches(submitted, captcha.answerHash)) {
-            val incremented = authRepository.incrementCaptchaAttempts(id)
-            if (incremented.isFailure) return Error.StorageFailure.left()
-            val attempts = incremented.getOrNull() ?: (captcha.attempts + 1)
-            if (attempts >= captcha.maxAttempts) {
-                authRepository.consumeCaptcha(id, now)
-                return CaptchaVerification.Expired.right()
-            }
-            return CaptchaVerification.Invalid(
-                attemptsRemaining = (captcha.maxAttempts - attempts).coerceAtLeast(0),
-            ).right()
+            return wrongAnswer(id, captcha, now)
         }
 
         val consumed = authRepository.consumeCaptcha(id, now)
         if (consumed.isFailure) return Error.StorageFailure.left()
         return CaptchaVerification.Valid.right()
+    }
+
+    // ЛР7: helper'ы снижают CyclomaticComplexity verify с 15 до 8, не меняя
+    // порядок побочных эффектов (increment/consume вызываются в тех же местах).
+    private fun parseCaptchaId(captchaId: String?): UUID? =
+        captchaId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+
+    private fun normalizeAnswer(answer: String?): String? =
+        answer?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+
+    private fun isUsable(captcha: AuthCaptcha, normalized: String, now: OffsetDateTime): Boolean =
+        captcha.usernameNormalized == normalized &&
+            captcha.consumedAt == null &&
+            captcha.expiresAt.isAfter(now) &&
+            captcha.attempts < captcha.maxAttempts
+
+    private fun wrongAnswer(
+        id: UUID,
+        captcha: AuthCaptcha,
+        now: OffsetDateTime,
+    ): Result<CaptchaVerification> {
+        val incremented = authRepository.incrementCaptchaAttempts(id)
+        if (incremented.isFailure) return Error.StorageFailure.left()
+        val attempts = incremented.getOrNull() ?: (captcha.attempts + 1)
+        if (attempts >= captcha.maxAttempts) {
+            authRepository.consumeCaptcha(id, now)
+            return CaptchaVerification.Expired.right()
+        }
+        return CaptchaVerification.Invalid(
+            attemptsRemaining = (captcha.maxAttempts - attempts).coerceAtLeast(0),
+        ).right()
     }
 
     private fun generateAnswer(): String =

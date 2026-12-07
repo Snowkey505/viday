@@ -43,52 +43,17 @@ fun VidayBottomNavigationBar(
         tonalElevation = 0.dp
     ) {
         items.forEach { (destination, title) ->
-            val isSelected = when (destination) {
-                Navigation.VIDEOS -> currentDestination?.route?.startsWith("videos/") == true
-                else -> currentDestination?.route == destination.route
-            }
+            val isSelected = isDestinationSelected(destination, currentDestination)
 
             NavigationBarItem(
                 modifier = Modifier.height(40.dp),
                 selected = isSelected,
                 onClick = {
-                    if (!isSelected) {
-                        when (destination) {
-                            Navigation.VIDEOS -> {
-                                val route = Navigation.createVideosRoute(
-                                    userId = userId,
-                                    playlistId = playlistId
-                                )
-                                navController.navigate(route) {
-                                    popUpTo(navController.graph.startDestinationId) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
-                            Navigation.PLAYLISTS -> {
-                                navController.navigate(Navigation.createPlaylistsRoute(userId))
-                            }
-                            else -> {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.startDestinationId) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
-                        }
-                    }
+                    if (!isSelected) navigateTo(destination, navController, userId, playlistId)
                 },
                 icon = {
                     Icon(
-                        imageVector = when (destination) {
-                            Navigation.PLAYLISTS -> Icons.AutoMirrored.Filled.PlaylistPlay
-                            Navigation.PROFILE -> Icons.Default.AccountCircle
-                            else -> Icons.Default.Home
-                        },
+                        imageVector = navigationIcon(destination),
                         modifier = Modifier.size(30.dp),
                         contentDescription = title,
                         tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
@@ -106,6 +71,48 @@ fun VidayBottomNavigationBar(
             )
         }
     }
+}
+
+// ЛР7: вычисление выбранной вкладки, навигация и иконка вынесены в
+//небольшие helper'ы — у composable была Cyclomatic Complexity 12.
+private fun isDestinationSelected(
+    destination: Navigation,
+    currentDestination: NavDestination?,
+): Boolean = when (destination) {
+    Navigation.VIDEOS -> currentDestination?.route?.startsWith("videos/") == true
+    else -> currentDestination?.route == destination.route
+}
+
+private fun navigateTo(
+    destination: Navigation,
+    navController: NavController,
+    userId: Long?,
+    playlistId: Long?,
+) {
+    when (destination) {
+        Navigation.VIDEOS -> {
+            val route = Navigation.createVideosRoute(userId = userId, playlistId = playlistId)
+            navController.navigate(route) {
+                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        Navigation.PLAYLISTS -> navController.navigate(Navigation.createPlaylistsRoute(userId))
+        else -> {
+            navController.navigate(destination.route) {
+                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+}
+
+private fun navigationIcon(destination: Navigation) = when (destination) {
+    Navigation.PLAYLISTS -> Icons.AutoMirrored.Filled.PlaylistPlay
+    Navigation.PROFILE -> Icons.Default.AccountCircle
+    else -> Icons.Default.Home
 }
 
 @Preview

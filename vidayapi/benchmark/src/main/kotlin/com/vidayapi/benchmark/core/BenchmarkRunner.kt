@@ -57,7 +57,23 @@ data class RunConfig(
             BENCH_DROP, BENCH_TEARDOWN, BENCH_BATCH, BENCH_MIXED_PAIRS, BENCH_OUT, BENCH_CASE.
         """.trimIndent()
 
+        /**
+         * ЛР7: исходная реализация имела Cyclomatic Complexity 25 из-за
+         * 11 ветвей `when` и 9 `?:`. Разбор флагов и env вынесен в helper'ы;
+         * приоритеты и сообщения об ошибках сохранены.
+         */
         fun fromArgs(args: Array<String>): RunConfig {
+            val parsed = ParsedArgs()
+            var i = 0
+            while (i < args.size) {
+                i = consumeFlag(parsed, args, i)
+            }
+            applyIntEnv(parsed)
+            applyStringEnv(parsed)
+            return parsed.toConfig()
+        }
+
+        private class ParsedArgs {
             var samples = 1000
             var warmup = 5000
             var settle = 200
@@ -69,43 +85,7 @@ data class RunConfig(
             var case: String? = null
             var charts = true
 
-            var i = 0
-            while (i < args.size) {
-                when (args[i]) {
-                    "run", "--console" -> { /* токены-режимы, игнорируются */ }
-                    "--samples" -> samples = args[++i].toInt()
-                    "--warmup" -> warmup = args[++i].toInt()
-                    "--settle" -> settle = args[++i].toInt()
-                    "--drop-samples" -> drop = args[++i].toInt()
-                    "--teardown" -> teardown = args[++i].toInt()
-                    "--batch" -> batch = args[++i].toInt()
-                    "--mixed-pairs" -> mixed = args[++i].toInt()
-                    "--out" -> out = args[++i]
-                    "--case" -> case = args[++i]
-                    "--no-charts" -> charts = false
-                    "--help", "-h" -> {
-                        println(USAGE)
-                        kotlin.system.exitProcess(0)
-                    }
-                    else -> if (args[i].startsWith("--")) {
-                        throw IllegalArgumentException("неизвестный флаг: ${args[i]}\n$USAGE")
-                    }
-                }
-                i++
-            }
-
-            // Переменные окружения имеют приоритет над значениями по умолчанию.
-            samples = env("BENCH_SAMPLES") ?: samples
-            warmup = env("BENCH_WARMUP") ?: warmup
-            settle = env("BENCH_SETTLE") ?: settle
-            drop = env("BENCH_DROP") ?: drop
-            teardown = env("BENCH_TEARDOWN") ?: teardown
-            batch = env("BENCH_BATCH") ?: batch
-            mixed = env("BENCH_MIXED_PAIRS") ?: mixed
-            out = System.getenv("BENCH_OUT") ?: out
-            case = System.getenv("BENCH_CASE") ?: case
-
-            return RunConfig(
+            fun toConfig() = RunConfig(
                 samples = samples,
                 warmupSamples = warmup,
                 settleSamples = settle,
@@ -117,6 +97,61 @@ data class RunConfig(
                 case = case,
                 withCharts = charts,
             )
+        }
+
+        private fun consumeFlag(p: ParsedArgs, args: Array<String>, i: Int): Int {
+            val flag = args[i]
+            when (flag) {
+                "run", "--console" -> return i + 1
+                "--help", "-h" -> {
+                    println(USAGE)
+                    kotlin.system.exitProcess(0)
+                }
+                "--no-charts" -> {
+                    p.charts = false
+                    return i + 1
+                }
+            }
+            // Позиционные аргументы игнорируются, как и раньше.
+            if (!flag.startsWith("--")) return i + 1
+            val value = args.getOrNull(i + 1)
+                ?: throw IllegalArgumentException("нет значения для флага $flag\n$USAGE")
+            if (!applyIntFlag(p, flag, value) && !applyStringFlag(p, flag, value)) {
+                throw IllegalArgumentException("неизвестный флаг: $flag\n$USAGE")
+            }
+            return i + 2
+        }
+
+        private fun applyIntFlag(p: ParsedArgs, flag: String, value: String): Boolean = when (flag) {
+            "--samples" -> { p.samples = value.toInt(); true }
+            "--warmup" -> { p.warmup = value.toInt(); true }
+            "--settle" -> { p.settle = value.toInt(); true }
+            "--drop-samples" -> { p.drop = value.toInt(); true }
+            "--teardown" -> { p.teardown = value.toInt(); true }
+            "--batch" -> { p.batch = value.toInt(); true }
+            "--mixed-pairs" -> { p.mixed = value.toInt(); true }
+            else -> false
+        }
+
+        private fun applyStringFlag(p: ParsedArgs, flag: String, value: String): Boolean = when (flag) {
+            "--out" -> { p.out = value; true }
+            "--case" -> { p.case = value; true }
+            else -> false
+        }
+
+        private fun applyIntEnv(p: ParsedArgs) {
+            p.samples = env("BENCH_SAMPLES") ?: p.samples
+            p.warmup = env("BENCH_WARMUP") ?: p.warmup
+            p.settle = env("BENCH_SETTLE") ?: p.settle
+            p.drop = env("BENCH_DROP") ?: p.drop
+            p.teardown = env("BENCH_TEARDOWN") ?: p.teardown
+            p.batch = env("BENCH_BATCH") ?: p.batch
+            p.mixed = env("BENCH_MIXED_PAIRS") ?: p.mixed
+        }
+
+        private fun applyStringEnv(p: ParsedArgs) {
+            p.out = System.getenv("BENCH_OUT") ?: p.out
+            p.case = System.getenv("BENCH_CASE") ?: p.case
         }
 
         private fun env(name: String): Int? = System.getenv(name)?.toIntOrNull()

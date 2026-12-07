@@ -53,18 +53,8 @@ class UserRepositoryImpl(
         return try {
             apiService.followCreator(token = "Bearer $token", userId = creatorUserId)
             UserResult(error = UserError.OK)
-        } catch (e: HttpException) {
-            when (e.code()) {
-                401, 403 -> UserResult(error = UserError.ACCESS_ERROR)
-                404 -> UserResult(error = UserError.NOT_FOUND)
-                409 -> UserResult(error = UserError.ALREADY_FOLLOWING)
-                in 400..499 -> UserResult(error = UserError.UNKNOWN_ERROR)
-                else -> UserResult(error = UserError.SERVER_ERROR)
-            }
-        } catch (e: IOException) {
-            UserResult(error = UserError.UNKNOWN_ERROR)
-        } catch (_: Exception) {
-            UserResult(error = UserError.UNKNOWN_ERROR)
+        } catch (e: Exception) {
+            userFailure(e)
         }
     }
 
@@ -85,4 +75,16 @@ class UserRepositoryImpl(
             UserResult(error = UserError.UNKNOWN_ERROR)
         }
     }
+    // ЛР7: обработка ошибок вынесена из followCreator (CC 10 -> 8).
+    private fun userFailure(e: Throwable): UserResult = when (e) {
+        is HttpException -> when (e.code()) {
+            401, 403 -> UserResult(error = UserError.ACCESS_ERROR)
+            404 -> UserResult(error = UserError.NOT_FOUND)
+            409 -> UserResult(error = UserError.ALREADY_FOLLOWING)
+            in 400..499 -> UserResult(error = UserError.UNKNOWN_ERROR)
+            else -> UserResult(error = UserError.SERVER_ERROR)
+        }
+        else -> UserResult(error = UserError.UNKNOWN_ERROR)
+    }
+
 }

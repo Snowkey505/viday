@@ -11,6 +11,8 @@ plugins {
     id("io.spring.dependency-management") version "1.1.7" apply false
     id("io.qameta.allure") version "4.0.2" apply false
     id("org.sonarqube") version "7.5.0.8588" apply false
+    // ЛР7: статический анализ Kotlin (цикломатическая сложность + code style).
+    id("io.gitlab.arturbosch.detekt") version "1.23.8" apply false
 }
 
 // SonarQube analysis is applied to the root project (aggregates module coverage).
@@ -37,6 +39,20 @@ extensions.configure<org.sonarqube.gradle.SonarExtension> {
 group = "com.snowkey"
 version = "0.0.1-SNAPSHOT"
 
+// ЛР7: метрики Холстеда (detekt считает только Cyclomatic Complexity).
+// Скрипт лежит в общем каталоге репозитория quality/ и используется также pre-commit и CI.
+tasks.register<Exec>("halsteadCheck") {
+    description = "ЛР7: проверка сложности по Холстеду для Kotlin-исходников бэкенда"
+    group = "verification"
+    workingDir = rootProject.projectDir
+    commandLine(
+        "python3",
+        rootProject.projectDir.parentFile.resolve("quality/halstead_check.py").absolutePath,
+        "--root", rootProject.projectDir.absolutePath,
+        "--json-out", "build/reports/halstead.json",
+    )
+}
+
 allprojects {
     repositories {
         mavenCentral()
@@ -56,6 +72,34 @@ subprojects {
         apply(plugin = "jacoco")
         apply(plugin = "io.qameta.allure")
         apply(plugin = "org.sonarqube")
+        apply(plugin = "io.gitlab.arturbosch.detekt")
+
+        // ЛР7: общий конфиг detekt на все модули бэкенда. `buildUponDefaultConfig`
+        // сохраняет стандартные правила detekt, а наш файл задаёт пороги.
+        extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
+            config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+            buildUponDefaultConfig = false
+            allRules = false
+            parallel = true
+        }
+        dependencies {
+            // detekt-formatting = ktlint ruleset: единый style-чек для Kotlin.
+            add("detektPlugins", "io.gitlab.arturbosch.detekt:detekt-formatting:1.23.8")
+        }
+        // Spring Dependency Management выравнивает ВСЕ конфигурации (включая
+        // `detekt`) на Kotlin 2.2.21, а detekt 1.23.8 собран с 2.0.21 и отказывается
+        // запускаться. Возвращаем совместимую версию только в detekt-конфигурациях.
+        afterEvaluate {
+            configurations.matching { it.name == "detekt" || it.name == "detektPlugins" }.configureEach {
+                resolutionStrategy.eachDependency {
+                    // Последний action перебивает Spring DM и возвращает
+                    // версию, на которой собран detekt 1.23.8.
+                    if (requested.group == "org.jetbrains.kotlin") {
+                        useVersion("2.0.21")
+                    }
+                }
+            }
+        }
 
         // Per-module SonarQube inputs: sources, compiled classes, JUnit XML and JaCoCo XML.
         extensions.configure<org.sonarqube.gradle.SonarExtension> {

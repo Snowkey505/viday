@@ -51,6 +51,26 @@ import com.snowkey.viday.presentation.playlistScreen.component.CreatePlaylistDia
 import com.snowkey.viday.presentation.playlistScreen.component.PlaylistItem
 import org.koin.androidx.compose.koinViewModel
 
+// ЛР7: обработка error-snackbar вынесена из PlaylistScreen (было CC 10).
+@OptIn(ExperimentalMaterial3Api::class)
+private suspend fun showErrorSnackbar(
+    host: SnackbarHostState,
+    errorState: PlaylistUiState.Error?,
+    errorMessage: String?,
+    actionLabel: String,
+) {
+    if (errorState == null || errorMessage == null) return
+    val result = host.showSnackbar(
+        message = errorMessage,
+        actionLabel = actionLabel,
+        duration = SnackbarDuration.Short,
+    )
+    when (result) {
+        SnackbarResult.ActionPerformed -> errorState.onRepeat.invoke()
+        SnackbarResult.Dismissed -> Unit
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistScreen(
@@ -74,18 +94,12 @@ fun PlaylistScreen(
     val errorMessage = errorState?.let { stringResource(it.messageResId) }
 
     LaunchedEffect(errorState, errorMessage) {
-        if (errorState != null && errorMessage != null) {
-            val result =
-                snackbarHostState.showSnackbar(
-                    message = errorMessage,
-                    actionLabel = actionLabelText,
-                    duration = SnackbarDuration.Short,
-                )
-            when (result) {
-                SnackbarResult.ActionPerformed -> errorState.onRepeat.invoke()
-                SnackbarResult.Dismissed -> Unit
-            }
-        }
+        showErrorSnackbar(
+            snackbarHostState,
+            errorState,
+            errorMessage,
+            actionLabelText,
+        )
     }
 
     LaunchedEffect(vm) {

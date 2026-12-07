@@ -146,35 +146,7 @@ class SignUpViewModel(
         viewModelScope.launch {
             try {
                 val response = resendTwoFactorUseCase(challengeId)
-                when (response.error) {
-                    AuthError.OK -> {
-                        _snackbarMessage.value = R.string.code_resent
-                        val seconds = response.resendAvailableInSeconds ?: 60
-                        if (current != null) {
-                            _uiState.value = current.copy(
-                                resendAvailableInSeconds = seconds,
-                                codeExpiresInSeconds = response.codeExpiresInSeconds
-                                    ?: current.codeExpiresInSeconds
-                            )
-                        }
-                        startResendCountdown(seconds)
-                    }
-
-                    AuthError.RESEND_TOO_SOON -> {
-                        _snackbarMessage.value = R.string.resend_too_soon
-                        startResendCountdown(response.retryAfterSeconds ?: 60)
-                    }
-
-                    AuthError.EMAIL_DELIVERY_FAILED -> {
-                        _snackbarMessage.value = R.string.email_delivery_error
-                        _uiState.value = current ?: SignUpUiState.Idle
-                    }
-
-                    else -> {
-                        _snackbarMessage.value = response.error.toErrorMessageId()
-                        _uiState.value = current ?: SignUpUiState.Idle
-                    }
-                }
+                handleResendResponse(response, current)
             } catch (e: Exception) {
                 _snackbarMessage.value = R.string.network_error
                 _uiState.value = current ?: SignUpUiState.Idle
@@ -193,6 +165,46 @@ class SignUpViewModel(
         }
         stopResendCountdown()
         _uiState.value = SignUpUiState.Success(userId ?: 0L)
+    }
+
+    // ЛР7: успешный resend вынесен в отдельный helper (CC handleResendResponse 11 -> 6).
+    private fun applyResendOk(
+        response: com.snowkey.viday.model.AuthResult,
+        current: SignUpUiState.TwoFactorRequired?,
+    ) {
+
+                _snackbarMessage.value = R.string.code_resent
+                val seconds = response.resendAvailableInSeconds ?: 60
+                if (current != null) {
+                    _uiState.value = current.copy(
+                        resendAvailableInSeconds = seconds,
+                        codeExpiresInSeconds = response.codeExpiresInSeconds
+                            ?: current.codeExpiresInSeconds
+                    )
+                }
+                startResendCountdown(seconds)
+                }
+
+    // ЛР7: разбор ответа resend вынесен из resendTwoFactor (было CC 14).
+    private fun handleResendResponse(
+        response: com.snowkey.viday.model.AuthResult,
+        current: SignUpUiState.TwoFactorRequired?,
+    ) {
+        when (response.error) {
+            AuthError.OK -> applyResendOk(response, current)
+            AuthError.RESEND_TOO_SOON -> {
+                _snackbarMessage.value = R.string.resend_too_soon
+                startResendCountdown(response.retryAfterSeconds ?: 60)
+            }
+            AuthError.EMAIL_DELIVERY_FAILED -> {
+                _snackbarMessage.value = R.string.email_delivery_error
+                _uiState.value = current ?: SignUpUiState.Idle
+            }
+            else -> {
+                _snackbarMessage.value = response.error.toErrorMessageId()
+                _uiState.value = current ?: SignUpUiState.Idle
+            }
+        }
     }
 
     private fun startResendCountdown(seconds: Int) {

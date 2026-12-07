@@ -175,93 +175,7 @@ class Reporter(private val outDir: File, private val config: RunConfig) {
             appendLine("### Модель ${model} (${fieldCount} полей)")
             appendLine()
             listOf("read", "write", "mixed").forEach { direction ->
-                val cs = modelCases.filter { it.direction == direction }
-                if (cs.isEmpty()) return@forEach
-                val jackson = cs.firstOrNull { it.library == "jackson" }
-                val kotlinx = cs.firstOrNull { it.library == "kotlinx" }
-                val scenarioLabel = (jackson ?: kotlinx)?.scenario ?: direction
-                appendLine("#### ${direction} — ${scenarioLabel}")
-                appendLine()
-
-            if (jackson != null && kotlinx != null) {
-                appendLine("**Все метрики обоих методов (латентность, ns/операция):**")
-                appendLine()
-                appendLine("| Метрика | Jackson 3 | kotlinx.serialization | Δ, % |")
-                appendLine("|---|---|---|---|")
-                metricRow("min", jackson.stats.minNs, kotlinx.stats.minNs)
-                metricRow("**p50 (медиана)**", jackson.stats.p50Ns, kotlinx.stats.p50Ns, strong = true)
-                metricRow("p75", jackson.stats.p75Ns, kotlinx.stats.p75Ns)
-                metricRow("p90", jackson.stats.p90Ns, kotlinx.stats.p90Ns)
-                metricRow("p95", jackson.stats.p95Ns, kotlinx.stats.p95Ns)
-                metricRow("p99", jackson.stats.p99Ns, kotlinx.stats.p99Ns)
-                metricRow("max", jackson.stats.maxNs, kotlinx.stats.maxNs)
-                metricRow("mean", jackson.stats.meanNs, kotlinx.stats.meanNs)
-                metricRow("stdev", jackson.stats.stdevNs, kotlinx.stats.stdevNs)
-                metricRow("net median (минус overhead)", jackson.netMedianNs, kotlinx.netMedianNs)
-                appendLine(
-                    "| throughput, ops/s | `${"%,.0f".format(Locale.US, jackson.throughputOpsPerSec)}` | " +
-                        "`${"%,.0f".format(Locale.US, kotlinx.throughputOpsPerSec)}` | |"
-                )
-                appendLine()
-            }
-
-            listOf(jackson to "**Jackson 3**", kotlinx to "**kotlinx.serialization**").forEach { (c, label) ->
-                if (c == null) return@forEach
-                appendLine("#### $label — ${c.name}")
-                appendLine()
-                appendLine("**Фазы (8e, 8f):**")
-                appendLine()
-                appendLine("| Фаза | Сэмплов | Операций в сэмпле | Операций всего | Время, мс |")
-                appendLine("|---|---|---|---|---|")
-                listOf(c.warmup, c.settle, c.measure, c.teardown).forEach { p ->
-                    appendLine("| ${p.label} | ${p.samples} | ${p.opsPerSample} | ${p.ops} | `${"%.1f".format(Locale.US, p.durationMs)}` |")
-                }
-                appendLine("| **итого** | | | **${c.totalOps}** | |")
-                appendLine()
-                appendLine(
-                    "**Статистика (8d), ns/операция; throughput ≈ " +
-                        "`${"%,.0f".format(Locale.US, c.throughputOpsPerSec)}` ops/s:**"
-                )
-                appendLine()
-                appendLine("| Метрика | Значение |")
-                appendLine("|---|---|")
-                appendLine("| сэмплов | ${c.stats.count} |")
-                appendLine("| mean | `${"%.1f".format(Locale.US, c.stats.meanNs)}` ns |")
-                appendLine("| stdev | `${"%.1f".format(Locale.US, c.stats.stdevNs)}` ns |")
-                appendLine("| min | `${"%.1f".format(Locale.US, c.stats.minNs)}` ns |")
-                appendLine("| max | `${"%.1f".format(Locale.US, c.stats.maxNs)}` ns |")
-                appendLine("| **p50 (медиана)** | **`${"%.1f".format(Locale.US, c.stats.p50Ns)}` ns** (net: `${"%.1f".format(Locale.US, c.netMedianNs)}` ns) |")
-                appendLine("| p75 | `${"%.1f".format(Locale.US, c.stats.p75Ns)}` ns |")
-                appendLine("| p90 | `${"%.1f".format(Locale.US, c.stats.p90Ns)}` ns |")
-                appendLine("| p95 | `${"%.1f".format(Locale.US, c.stats.p95Ns)}` ns |")
-                appendLine("| p99 | `${"%.1f".format(Locale.US, c.stats.p99Ns)}` ns |")
-                appendLine()
-                appendLine("**Перцентили (8b/8d):**")
-                appendLine()
-                appendLine("| Перцентиль | Латентность, ns |")
-                appendLine("|---|---|")
-                c.stats.percentiles.forEach { p ->
-                    appendLine("| p${"%.3f".format(Locale.US, p.percentile)} | `${"%.1f".format(Locale.US, p.ns)}` |")
-                }
-                appendLine()
-                if (config.withCharts) {
-                    appendLine("**Графики:**")
-                    appendLine()
-                    appendLine("![Временной ряд](charts/${c.name}-timeseries.svg)")
-                    appendLine("![CDF/перцентили](charts/${c.name}-cdf.svg)")
-                    appendLine("![Гистограмма](charts/${c.name}-histogram.svg)")
-                    appendLine()
-                }
-            }
-
-                if (config.withCharts) {
-                    appendLine("**Оба метода на одном графике (наложение):**")
-                    appendLine()
-                    appendLine("![Временной ряд](charts/${model}-${direction}-overlay-timeseries.svg)")
-                    appendLine("![CDF](charts/${model}-${direction}-overlay-cdf.svg)")
-                    appendLine("![Гистограмма](charts/${model}-${direction}-overlay-histogram.svg)")
-                    appendLine()
-                }
+                appendDirectionMarkdown(model, direction, modelCases)
             }
         }
 
@@ -296,6 +210,110 @@ class Reporter(private val outDir: File, private val config: RunConfig) {
         appendLine("Каждый кейс: `raw/<case>.csv` (колонки `sample,ns_per_op`). Полные данные — `report.json`.")
         appendLine()
     }
+
+    /**
+     * ЛР7: фрагмент markdown для одного сценария вынесен из `markdown`:
+     * исходная функция имела Cyclomatic Complexity 18 (порог 10).
+     * Порядок секций и вывод сохраняются побайтово.
+     */
+    private fun StringBuilder.appendDirectionMarkdown(
+        model: String,
+        direction: String,
+        modelCases: List<CaseDoc>,
+    ) {
+        val cs = modelCases.filter { it.direction == direction }
+        if (cs.isEmpty()) return
+        val jackson = cs.firstOrNull { it.library == "jackson" }
+        val kotlinx = cs.firstOrNull { it.library == "kotlinx" }
+        val scenarioLabel = (jackson ?: kotlinx)?.scenario ?: direction
+        appendLine("#### $direction — $scenarioLabel")
+        appendLine()
+
+        if (jackson != null && kotlinx != null) {
+            appendLine("**Все метрики обоих методов (латентность, ns/операция):**")
+            appendLine()
+            appendLine("| Метрика | Jackson 3 | kotlinx.serialization | Δ, % |")
+            appendLine("|---|---|---|---|")
+            metricRow("min", jackson.stats.minNs, kotlinx.stats.minNs)
+            metricRow("**p50 (медиана)**", jackson.stats.p50Ns, kotlinx.stats.p50Ns, strong = true)
+            metricRow("p75", jackson.stats.p75Ns, kotlinx.stats.p75Ns)
+            metricRow("p90", jackson.stats.p90Ns, kotlinx.stats.p90Ns)
+            metricRow("p95", jackson.stats.p95Ns, kotlinx.stats.p95Ns)
+            metricRow("p99", jackson.stats.p99Ns, kotlinx.stats.p99Ns)
+            metricRow("max", jackson.stats.maxNs, kotlinx.stats.maxNs)
+            metricRow("mean", jackson.stats.meanNs, kotlinx.stats.meanNs)
+            metricRow("stdev", jackson.stats.stdevNs, kotlinx.stats.stdevNs)
+            metricRow("net median (минус overhead)", jackson.netMedianNs, kotlinx.netMedianNs)
+            appendLine(
+                "| throughput, ops/s | `${"%,.0f".format(Locale.US, jackson.throughputOpsPerSec)}` | " +
+                    "`${"%,.0f".format(Locale.US, kotlinx.throughputOpsPerSec)}` | |"
+            )
+            appendLine()
+        }
+
+        listOf(jackson to "**Jackson 3**", kotlinx to "**kotlinx.serialization**").forEach { (c, label) ->
+            if (c == null) return@forEach
+            appendCaseMarkdown(c, label)
+        }
+
+        if (config.withCharts) {
+            appendLine("**Оба метода на одном графике (наложение):**")
+            appendLine()
+            appendLine("![Временной ряд](charts/$model-$direction-overlay-timeseries.svg)")
+            appendLine("![CDF](charts/$model-$direction-overlay-cdf.svg)")
+            appendLine("![Гистограмма](charts/$model-$direction-overlay-histogram.svg)")
+            appendLine()
+        }
+    }
+
+    /** ЛР7: детальная карточка одного метода в markdown (была внутриdirection helper). */
+    private fun StringBuilder.appendCaseMarkdown(c: CaseDoc, label: String) {
+            appendLine("#### $label — ${c.name}")
+            appendLine()
+            appendLine("**Фазы (8e, 8f):**")
+            appendLine()
+            appendLine("| Фаза | Сэмплов | Операций в сэмпле | Операций всего | Время, мс |")
+            appendLine("|---|---|---|---|---|")
+            listOf(c.warmup, c.settle, c.measure, c.teardown).forEach { p ->
+                appendLine("| ${p.label} | ${p.samples} | ${p.opsPerSample} | ${p.ops} | `${"%.1f".format(Locale.US, p.durationMs)}` |")
+            }
+            appendLine("| **итого** | | | **${c.totalOps}** | |")
+            appendLine()
+            appendLine(
+                "**Статистика (8d), ns/операция; throughput ≈ " +
+                    "`${"%,.0f".format(Locale.US, c.throughputOpsPerSec)}` ops/s:**"
+            )
+            appendLine()
+            appendLine("| Метрика | Значение |")
+            appendLine("|---|---|")
+            appendLine("| сэмплов | ${c.stats.count} |")
+            appendLine("| mean | `${"%.1f".format(Locale.US, c.stats.meanNs)}` ns |")
+            appendLine("| stdev | `${"%.1f".format(Locale.US, c.stats.stdevNs)}` ns |")
+            appendLine("| min | `${"%.1f".format(Locale.US, c.stats.minNs)}` ns |")
+            appendLine("| max | `${"%.1f".format(Locale.US, c.stats.maxNs)}` ns |")
+            appendLine("| **p50 (медиана)** | **`${"%.1f".format(Locale.US, c.stats.p50Ns)}` ns** (net: `${"%.1f".format(Locale.US, c.netMedianNs)}` ns) |")
+            appendLine("| p75 | `${"%.1f".format(Locale.US, c.stats.p75Ns)}` ns |")
+            appendLine("| p90 | `${"%.1f".format(Locale.US, c.stats.p90Ns)}` ns |")
+            appendLine("| p95 | `${"%.1f".format(Locale.US, c.stats.p95Ns)}` ns |")
+            appendLine("| p99 | `${"%.1f".format(Locale.US, c.stats.p99Ns)}` ns |")
+            appendLine()
+            appendLine("**Перцентили (8b/8d):**")
+            appendLine()
+            appendLine("| Перцентиль | Латентность, ns |")
+            appendLine("|---|---|")
+            c.stats.percentiles.forEach { p ->
+                appendLine("| p${"%.3f".format(Locale.US, p.percentile)} | `${"%.1f".format(Locale.US, p.ns)}` |")
+            }
+            appendLine()
+            if (config.withCharts) {
+                appendLine("**Графики:**")
+                appendLine()
+                appendLine("![Временной ряд](charts/${c.name}-timeseries.svg)")
+                appendLine("![CDF/перцентили](charts/${c.name}-cdf.svg)")
+                appendLine("![Гистограмма](charts/${c.name}-histogram.svg)")
+                appendLine()
+            }
+        }
 
     // ------------------------------------------------------------------ html
 
@@ -368,118 +386,7 @@ class Reporter(private val outDir: File, private val config: RunConfig) {
                 val fieldCount = modelCases.firstOrNull()?.fieldCount ?: 0
                 appendLine("<h3 id=\"model-${escHtml(model)}\">Модель ${escHtml(model)} (${fieldCount} полей)</h3>")
                 scenarioOrder.forEach { direction ->
-                    val cs = modelCases.filter { it.direction == direction }
-                    if (cs.isEmpty()) return@forEach
-                    val jackson = cs.firstOrNull { it.library == "jackson" }
-                    val kotlinx = cs.firstOrNull { it.library == "kotlinx" }
-                    val scenarioLabel = (jackson ?: kotlinx)?.scenario ?: direction
-                    appendLine("<h4 id=\"scenario-${escHtml(model)}-${escHtml(direction)}\">Сценарий «${escHtml(direction)}» — ${escHtml(scenarioLabel)}</h4>")
-
-                if (jackson != null && kotlinx != null) {
-                    appendLine("<p><strong>Все метрики обоих методов (латентность, ns/операция):</strong></p>")
-                    appendTable(
-                        listOf("Метрика", "Jackson 3", "kotlinx.serialization", "Δ, %"),
-                        listOf(
-                            metricRowHtml("min", jackson.stats.minNs, kotlinx.stats.minNs),
-                            metricRowHtml("<strong>p50 (медиана)</strong>", jackson.stats.p50Ns, kotlinx.stats.p50Ns, strong = true),
-                            metricRowHtml("p75", jackson.stats.p75Ns, kotlinx.stats.p75Ns),
-                            metricRowHtml("p90", jackson.stats.p90Ns, kotlinx.stats.p90Ns),
-                            metricRowHtml("p95", jackson.stats.p95Ns, kotlinx.stats.p95Ns),
-                            metricRowHtml("p99", jackson.stats.p99Ns, kotlinx.stats.p99Ns),
-                            metricRowHtml("max", jackson.stats.maxNs, kotlinx.stats.maxNs),
-                            metricRowHtml("mean", jackson.stats.meanNs, kotlinx.stats.meanNs),
-                            metricRowHtml("stdev", jackson.stats.stdevNs, kotlinx.stats.stdevNs),
-                            metricRowHtml("net median (минус overhead)", jackson.netMedianNs, kotlinx.netMedianNs),
-                            listOf("throughput, ops/s", fmtThousand(jackson.throughputOpsPerSec), fmtThousand(kotlinx.throughputOpsPerSec), ""),
-                        ),
-                    )
-                }
-
-                // 4.x Детальные карточки методов (фазы, статистика, перцентили)
-                appendLine("<div class=\"compare-grid\">")
-                listOf(
-                    Triple(jackson, "Jackson 3", "jackson"),
-                    Triple(kotlinx, "kotlinx.serialization", "kotlinx"),
-                ).forEach { (c, label, cssCls) ->
-                    if (c == null) return@forEach
-                    appendLine("<div class=\"card $cssCls\">")
-                    appendLine("<h4>${escHtml(label)} — ${escHtml(c.name)}</h4>")
-                    appendLine("<p><strong>Фазы (8e/8f):</strong></p>")
-                    appendTable(
-                        listOf("Фаза", "Сэмплов", "Оп/сэмпл", "Операций", "Время, мс"),
-                        listOf(
-                            phaseRow(c.warmup),
-                            phaseRow(c.settle),
-                            phaseRow(c.measure),
-                            phaseRow(c.teardown),
-                            listOf("<strong>итого</strong>", "", "", "<strong>${c.totalOps}</strong>", ""),
-                        ),
-                    )
-                    appendLine(
-                        "<p><strong>Статистика (8d), ns/операция; throughput ≈ " +
-                            "<code>${fmtThousand(c.throughputOpsPerSec)}</code> ops/s:</strong></p>"
-                    )
-                    appendTable(
-                        listOf("Метрика", "Значение"),
-                        listOf(
-                            listOf("сэмплов", c.stats.count.toString()),
-                            listOf("mean", monoFmt(c.stats.meanNs)),
-                            listOf("stdev", monoFmt(c.stats.stdevNs)),
-                            listOf("min", monoFmt(c.stats.minNs)),
-                            listOf("max", monoFmt(c.stats.maxNs)),
-                            listOf("<strong>p50 (медиана)</strong>", "<strong>${monoFmt(c.stats.p50Ns)}</strong> (net: ${monoFmt(c.netMedianNs)})"),
-                            listOf("p75", monoFmt(c.stats.p75Ns)),
-                            listOf("p90", monoFmt(c.stats.p90Ns)),
-                            listOf("p95", monoFmt(c.stats.p95Ns)),
-                            listOf("p99", monoFmt(c.stats.p99Ns)),
-                        ),
-                    )
-                    appendLine("<p><strong>Перцентили (8b/8d):</strong></p>")
-                    appendTable(
-                        listOf("Перцентиль", "Латентность, ns"),
-                        c.stats.percentiles.map { p -> listOf("p${"%.3f".format(Locale.US, p.percentile)}", monoFmt(p.ns)) },
-                    )
-                    appendLine("</div>")
-                }
-                appendLine("</div>")
-
-                // 4.y Графики одного типа рядом (Jackson слева, kotlinx справа)
-                listOf(
-                    "timeseries" to "Временной ряд — латентность по сэмплам, ns/операция",
-                    "cdf" to "CDF — доля запросов ≤ латентность",
-                    "histogram" to "Гистограмма распределения латентности",
-                ).forEach { (kind, caption) ->
-                    val aSvg = jackson?.let { charts[it.name]?.get(kind) }
-                    val bSvg = kotlinx?.let { charts[it.name]?.get(kind) }
-                    if (aSvg != null && bSvg != null) {
-                        appendLine("<div class=\"chart-row\">")
-                        appendLine("<h4>$caption</h4>")
-                        appendLine("<figure class=\"chart\"><figcaption>Jackson 3 — ${escHtml(jackson!!.name)}</figcaption>")
-                        append(aSvg)
-                        appendLine("</figure>")
-                        appendLine("<figure class=\"chart\"><figcaption>kotlinx.serialization — ${escHtml(kotlinx!!.name)}</figcaption>")
-                        append(bSvg)
-                        appendLine("</figure>")
-                        appendLine("</div>")
-                    }
-                }
-
-                // 4.z Наложение обоих методов на один график
-                    if (config.withCharts) {
-                        appendLine("<h4>Оба метода на одном графике (наложение):</h4>")
-                        listOf(
-                            "timeseries" to "Временной ряд — оба метода на одной оси",
-                            "cdf" to "CDF — оба метода на одной оси",
-                            "histogram" to "Гистограмма — оба метода на одной оси (общие бины)",
-                        ).forEach { (kind, caption) ->
-                            val svg = compareCharts["$model-$direction-overlay-$kind"]
-                            if (svg != null) {
-                                appendLine("<figure class=\"chart\"><figcaption>$caption</figcaption>")
-                                append(svg)
-                                appendLine("</figure>")
-                            }
-                        }
-                    }
+                    appendScenarioHtml(model, direction, modelCases, charts, compareCharts)
                 }
             }
 
@@ -524,6 +431,157 @@ class Reporter(private val outDir: File, private val config: RunConfig) {
             appendLine("</body>")
             appendLine("</html>")
         }
+
+    /**
+     * ЛР7: body одного сценария HTML вынесено из `html`: исходная функция
+     * имела Cyclomatic Complexity 21 (порог 10). Вывод не меняется.
+     */
+    private fun StringBuilder.appendScenarioHtml(
+        model: String,
+        direction: String,
+        modelCases: List<CaseDoc>,
+        charts: Map<String, Map<String, String>>,
+        compareCharts: Map<String, String>,
+    ) {
+        val cs = modelCases.filter { it.direction == direction }
+        if (cs.isEmpty()) return
+        val jackson = cs.firstOrNull { it.library == "jackson" }
+        val kotlinx = cs.firstOrNull { it.library == "kotlinx" }
+        val scenarioLabel = (jackson ?: kotlinx)?.scenario ?: direction
+        appendLine("<h4 id=\"scenario-${escHtml(model)}-${escHtml(direction)}\">Сценарий «${escHtml(direction)}» — ${escHtml(scenarioLabel)}</h4>")
+
+        if (jackson != null && kotlinx != null) {
+        appendLine("<p><strong>Все метрики обоих методов (латентность, ns/операция):</strong></p>")
+        appendTable(
+            listOf("Метрика", "Jackson 3", "kotlinx.serialization", "Δ, %"),
+            listOf(
+                metricRowHtml("min", jackson.stats.minNs, kotlinx.stats.minNs),
+                metricRowHtml("<strong>p50 (медиана)</strong>", jackson.stats.p50Ns, kotlinx.stats.p50Ns, strong = true),
+                metricRowHtml("p75", jackson.stats.p75Ns, kotlinx.stats.p75Ns),
+                metricRowHtml("p90", jackson.stats.p90Ns, kotlinx.stats.p90Ns),
+                metricRowHtml("p95", jackson.stats.p95Ns, kotlinx.stats.p95Ns),
+                metricRowHtml("p99", jackson.stats.p99Ns, kotlinx.stats.p99Ns),
+                metricRowHtml("max", jackson.stats.maxNs, kotlinx.stats.maxNs),
+                metricRowHtml("mean", jackson.stats.meanNs, kotlinx.stats.meanNs),
+                metricRowHtml("stdev", jackson.stats.stdevNs, kotlinx.stats.stdevNs),
+                metricRowHtml("net median (минус overhead)", jackson.netMedianNs, kotlinx.netMedianNs),
+                listOf("throughput, ops/s", fmtThousand(jackson.throughputOpsPerSec), fmtThousand(kotlinx.throughputOpsPerSec), ""),
+            ),
+        )
+        }
+
+        // 4.x Детальные карточки методов (фазы, статистика, перцентили)
+        appendLine("<div class=\"compare-grid\">")
+        appendCaseCardsHtml(jackson, kotlinx)
+        appendLine("</div>")
+
+        // 4.y Графики одного типа рядом (Jackson слева, kotlinx справа)
+        appendChartPairHtml(jackson, kotlinx, charts, model, direction)
+
+        appendOverlayHtml(model, direction, compareCharts)
+    }
+
+    /** ЛР7: карточки методов в HTML (было внутри appendScenarioHtml). */
+    private fun StringBuilder.appendCaseCardsHtml(jackson: CaseDoc?, kotlinx: CaseDoc?) {
+        listOf(
+        Triple(jackson, "Jackson 3", "jackson"),
+        Triple(kotlinx, "kotlinx.serialization", "kotlinx"),
+        ).forEach { (c, label, cssCls) ->
+        if (c == null) return@forEach
+        appendLine("<div class=\"card $cssCls\">")
+        appendLine("<h4>${escHtml(label)} — ${escHtml(c.name)}</h4>")
+        appendLine("<p><strong>Фазы (8e/8f):</strong></p>")
+        appendTable(
+            listOf("Фаза", "Сэмплов", "Оп/сэмпл", "Операций", "Время, мс"),
+            listOf(
+                phaseRow(c.warmup),
+                phaseRow(c.settle),
+                phaseRow(c.measure),
+                phaseRow(c.teardown),
+                listOf("<strong>итого</strong>", "", "", "<strong>${c.totalOps}</strong>", ""),
+            ),
+        )
+        appendLine(
+            "<p><strong>Статистика (8d), ns/операция; throughput ≈ " +
+                "<code>${fmtThousand(c.throughputOpsPerSec)}</code> ops/s:</strong></p>"
+        )
+        appendTable(
+            listOf("Метрика", "Значение"),
+            listOf(
+                listOf("сэмплов", c.stats.count.toString()),
+                listOf("mean", monoFmt(c.stats.meanNs)),
+                listOf("stdev", monoFmt(c.stats.stdevNs)),
+                listOf("min", monoFmt(c.stats.minNs)),
+                listOf("max", monoFmt(c.stats.maxNs)),
+                listOf("<strong>p50 (медиана)</strong>", "<strong>${monoFmt(c.stats.p50Ns)}</strong> (net: ${monoFmt(c.netMedianNs)})"),
+                listOf("p75", monoFmt(c.stats.p75Ns)),
+                listOf("p90", monoFmt(c.stats.p90Ns)),
+                listOf("p95", monoFmt(c.stats.p95Ns)),
+                listOf("p99", monoFmt(c.stats.p99Ns)),
+            ),
+        )
+        appendLine("<p><strong>Перцентили (8b/8d):</strong></p>")
+        appendTable(
+            listOf("Перцентиль", "Латентность, ns"),
+            c.stats.percentiles.map { p -> listOf("p${"%.3f".format(Locale.US, p.percentile)}", monoFmt(p.ns)) },
+        )
+        appendLine("</div>")
+        }
+    }
+
+    /** ЛР7: пара графиков Jackson/kotlinx рядом. */
+    private fun StringBuilder.appendChartPairHtml(
+        jackson: CaseDoc?,
+        kotlinx: CaseDoc?,
+        charts: Map<String, Map<String, String>>,
+        model: String,
+        direction: String,
+    ) {
+        listOf(
+        "timeseries" to "Временной ряд — латентность по сэмплам, ns/операция",
+        "cdf" to "CDF — доля запросов ≤ латентность",
+        "histogram" to "Гистограмма распределения латентности",
+        ).forEach { (kind, caption) ->
+        val aSvg = jackson?.let { charts[it.name]?.get(kind) }
+        val bSvg = kotlinx?.let { charts[it.name]?.get(kind) }
+        if (aSvg != null && bSvg != null) {
+            appendLine("<div class=\"chart-row\">")
+            appendLine("<h4>$caption</h4>")
+            appendLine("<figure class=\"chart\"><figcaption>Jackson 3 — ${escHtml(jackson!!.name)}</figcaption>")
+            append(aSvg)
+            appendLine("</figure>")
+            appendLine("<figure class=\"chart\"><figcaption>kotlinx.serialization — ${escHtml(kotlinx!!.name)}</figcaption>")
+            append(bSvg)
+            appendLine("</figure>")
+            appendLine("</div>")
+        }
+        }
+    }
+
+    /** ЛР7: наложение двух методов на один график. */
+    private fun StringBuilder.appendOverlayHtml(
+        model: String,
+        direction: String,
+        compareCharts: Map<String, String>,
+    ) {
+        // 4.z Наложение обоих методов на один график
+        if (config.withCharts) {
+            appendLine("<h4>Оба метода на одном графике (наложение):</h4>")
+            listOf(
+                "timeseries" to "Временной ряд — оба метода на одной оси",
+                "cdf" to "CDF — оба метода на одной оси",
+                "histogram" to "Гистограмма — оба метода на одной оси (общие бины)",
+            ).forEach { (kind, caption) ->
+                val svg = compareCharts["$model-$direction-overlay-$kind"]
+                if (svg != null) {
+                    appendLine("<figure class=\"chart\"><figcaption>$caption</figcaption>")
+                    append(svg)
+                    appendLine("</figure>")
+                }
+            }
+        }
+    }
+
 
     private fun StringBuilder.appendTable(headers: List<String>, rows: List<List<String>>) {
         append("<table><thead><tr>")
