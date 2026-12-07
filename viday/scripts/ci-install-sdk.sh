@@ -27,11 +27,33 @@ CMDLINE_VERSION="11076708" # commandlinetools-linux-11076708_latest.zip
 command -v curl >/dev/null 2>&1 || { apt-get update && apt-get install -y --no-install-recommends curl unzip; }
 command -v unzip >/dev/null 2>&1 || { apt-get update && apt-get install -y --no-install-recommends unzip; }
 
+# Повторяем сетевые операции: раннеры GitHub периодически ловят транзиентные
+# обрывы при скачивании с dl.google.com (curl (92), HTTP/2 INTERNAL_ERROR и т.п.).
+retry() {
+  local attempt=1 max=5
+  until "$@"; do
+    if [ "$attempt" -ge "$max" ]; then
+      echo "Command failed after ${attempt} attempts: $*" >&2
+      return 1
+    fi
+    attempt=$((attempt + 1))
+    echo "Retry ${attempt}/${max} in 5s: $*" >&2
+    sleep 5
+  done
+}
+
 mkdir -p "$ANDROID_HOME/cmdline-tools"
 
 if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
   echo "==> Downloading Android cmdline-tools (${CMDLINE_VERSION})..."
-  curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_VERSION}_latest.zip" \
+  # --http1.1: dl.google.com иногда рвёт HTTP/2-поток
+  #   ("curl: (92) HTTP/2 stream ... INTERNAL_ERROR").
+  # --retry*: гасим транзиентные сетевые сбои раннера.
+  curl -fsSL \
+    --http1.1 \
+    --retry 5 --retry-all-errors --retry-delay 5 \
+    --connect-timeout 30 \
+    "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_VERSION}_latest.zip" \
     -o /tmp/android-cmdline-tools.zip
   unzip -q /tmp/android-cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
   mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
@@ -44,7 +66,7 @@ echo "==> Accepting SDK licenses..."
 yes | "$SDKMANAGER" --licenses >/dev/null || true
 
 echo "==> Installing platform-tools, platforms;${PLATFORM}, build-tools;${BUILD_TOOLS}..."
-"$SDKMANAGER" --install "platform-tools" "platforms;${PLATFORM}" "build-tools;${BUILD_TOOLS}"
+retry "$SDKMANAGER" --install "platform-tools" "platforms;${PLATFORM}" "build-tools;${BUILD_TOOLS}"
 
 # ---- Эмулятор + системный образ (только для device-джобы, INSTALL_EMULATOR=1) ----
 # Требование 7: instrumented-тесты гоняются на эмуляторе. Образ ставим ЗДЕСЬ,
@@ -59,7 +81,7 @@ if [ "${INSTALL_EMULATOR:-0}" = "1" ]; then
   EMULATOR_TARGET="${ANDROID_EMULATOR_TARGET:-aosp_atd}"
   echo "==> Installing emulator + system-images;android-${EMULATOR_API};${EMULATOR_TARGET};x86_64..."
   yes | "$SDKMANAGER" --licenses >/dev/null || true
-  "$SDKMANAGER" --install "emulator" "system-images;android-${EMULATOR_API};${EMULATOR_TARGET};x86_64"
+  retry "$SDKMANAGER" --install "emulator" "system-images;android-${EMULATOR_API};${EMULATOR_TARGET};x86_64"
 fi
 
 echo "==> Android SDK ready at $ANDROID_HOME"
