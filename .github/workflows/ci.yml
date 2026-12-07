@@ -70,6 +70,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # detekt 1.23.8 не запускается на JDK 25 (падает даже с --jvm-target 17:
+      # "Execution failed for task ':app:detekt'. > 25.0.5.1"). Раннер по
+      # умолчанию идёт на JDK 25, поэтому фиксируем JDK 17 — как toolchain бэкенда.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Cache Gradle (mobile + backend)
         uses: actions/cache@v4
         with:
@@ -162,6 +170,11 @@ jobs:
         working-directory: viday
     steps:
       - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Cache Gradle + Android SDK
         uses: actions/cache@v4
         with:
@@ -227,6 +240,11 @@ jobs:
         working-directory: viday
     steps:
       - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Cache Gradle + Android SDK
         uses: actions/cache@v4
         with:
