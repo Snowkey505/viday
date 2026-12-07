@@ -27,7 +27,9 @@ if [ ! -x "$ROOT/gradlew" ]; then
   ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 fi
 cd "$ROOT"
-GRADLE="./gradlew --no-daemon --console=plain"
+# Обёртка с повторами: устойчивость к транзиентным 429/сетевым сбоям Maven
+# Central (резолвинг плагинов НЕ покрывается Gradle-свойствами max.tentatives).
+GRADLE="bash $ROOT/scripts/gradle-retry.sh"
 HISTORY_DIR="${ALLURE_HISTORY_DIR:-/workspace/allure-history}"
 
 section_start() {
@@ -231,7 +233,7 @@ step_lr6() {
     for tracing in false true; do
       label="${mode}-${tracing}"
       echo "### [lr6] mode=$mode tracing=$tracing ($(date +%T))"
-      # $GRADLE — строка "./gradlew --no-daemon --console=plain": её НЕЛЬЗЯ
+      # $GRADLE — строка "bash /workspace/scripts/gradle-retry.sh": её НЕЛЬЗЯ
       # заключать в кавычки, иначе env получит одно «имя программы» с пробелами.
       python3 "$ROOT/scripts/lr6-measure-command.py" \
         --out "$out/resources-${label}.json" --label "$label" -- \
