@@ -187,8 +187,8 @@ RES = """res AS (
   SELECT run_id,
          avg(cpu_median) AS cpu_med,
          avg(cpu_max) AS cpu_max,
-         avg(ram_median / 1048576.0) AS ram_med_mib,
-         avg(ram_max / 1048576.0) AS ram_max_mib
+         avg(ram_median / 1000000.0) AS ram_med_mb,
+         avg(ram_max / 1000000.0) AS ram_max_mb
   FROM lt_resources WHERE component = 'api' GROUP BY run_id
 )"""
 
@@ -204,7 +204,7 @@ TRACE = """tr AS (
 MON = """mon AS (
   SELECT run_id,
          avg(cpu_mean) AS mon_cpu_mean,
-         avg(ram_mean_mib) AS mon_ram_mib
+         avg(ram_mean_mib * 1.048576) AS mon_ram_mb
   FROM lt_lr6_monitoring_summary GROUP BY run_id
 )"""
 
@@ -221,7 +221,7 @@ SELECT runs.run_id AS "прогон",
             THEN 'вкл' ELSE 'выкл' END AS "трассировка",
        COALESCE(runs.config->'lr6'->>'logging_profile','') AS "профиль логов",
        COALESCE(runs.config->>'api_cpus','-') AS "CPU",
-       COALESCE(runs.config->>'api_ram_mb','-') AS "RAM MiB",
+       round((runs.config->>'api_ram_mb')::numeric * 1.048576, 1) AS "RAM MB",
        COALESCE(runs.config->>'coroutines','-') AS "корутины",
        p.requests AS "запросов",
        round(p.rps::numeric, 1) AS "RPS",
@@ -229,12 +229,12 @@ SELECT runs.run_id AS "прогон",
        round(p.fail_pct::numeric, 2) AS "отказы, %",
        round(p.injected_pct::numeric, 2) AS "инъекции, %",
        round(r.cpu_med::numeric, 2) AS "CPU API med, %",
-       round(r.ram_med_mib::numeric, 1) AS "RAM API med, MiB",
+       round(r.ram_med_mb::numeric, 1) AS "RAM API med, MB",
        t.spans::bigint AS "спанов",
        round(t.export_cpu_s::numeric, 3) AS "CPU экспорта, с",
-       round((t.export_alloc_b / 1048576.0)::numeric, 1) AS "выделено экспортом, MiB",
+       round((t.export_alloc_b / 1000000.0)::numeric, 1) AS "выделено экспортом, MB",
        round(m.mon_cpu_mean::numeric, 3) AS "мониторинг CPU, %",
-       round(m.mon_ram_mib::numeric, 1) AS "мониторинг RAM, MiB",
+       round(m.mon_ram_mb::numeric, 1) AS "мониторинг RAM, MB",
        to_char(runs.started_at, 'YYYY-MM-DD HH24:MI') AS "старт"
 FROM runs
 LEFT JOIN perf p ON p.run_id = runs.run_id
@@ -254,9 +254,9 @@ base AS (
          count(*)::int AS runs_cnt,
          string_agg(runs.run_id, ', ' ORDER BY runs.started_at DESC) AS run_ids,
          MAX(COALESCE(runs.config->>'api_cpus','-')) AS cpu,
-         MAX(COALESCE(runs.config->>'api_ram_mb','-')) AS ram,
+         MAX(round((runs.config->>'api_ram_mb')::numeric * 1.048576, 1)) AS ram,
          MAX(COALESCE(runs.config->>'coroutines','-')) AS coroutines,
-         MAX(COALESCE(runs.config->>'api_heap_mb','-')) AS heap,
+         MAX(round((runs.config->>'api_heap_mb')::numeric * 1.048576, 1)) AS heap,
          MAX(COALESCE(runs.config->>'dispatcher_threads','-')) AS threads,
          MAX(CASE WHEN runs.scenario_key = 'smoke'
                   THEN runs.config->>'smoke_duration' END) AS smoke_dur,
@@ -268,7 +268,7 @@ base AS (
                   THEN runs.config->>'soak_duration' END) AS soak_dur,
          MAX(COALESCE(runs.config->>'error_rate','0')) AS error_rate,
          avg(p.rps) AS rps, avg(p.p95_ms) AS p95, avg(p.fail_pct) AS fail_pct,
-         avg(r.cpu_med) AS cpu_med, avg(r.ram_med_mib) AS ram_med,
+         avg(r.cpu_med) AS cpu_med, avg(r.ram_med_mb) AS ram_med,
          avg(t.spans) AS spans, avg(t.export_cpu_s) AS export_cpu
   FROM runs
   LEFT JOIN perf p ON p.run_id = runs.run_id
@@ -285,8 +285,8 @@ SELECT base.scenario_key AS "сценарий",
        base.variant_key AS "конфигурация",
        base.runs_cnt AS "прогонов",
        base.run_ids AS "run_id",
-       base.cpu AS "CPU", base.ram AS "RAM MiB",
-       base.coroutines AS "корутины", base.heap AS "heap MiB",
+       base.cpu AS "CPU", base.ram AS "RAM MB",
+       base.coroutines AS "корутины", base.heap AS "heap MB",
        base.threads AS "потоки",
        COALESCE(base.smoke_dur, '—') AS "smoke",
        COALESCE(base.ramp_dur, '—') AS "ramp шаг",
@@ -297,13 +297,13 @@ SELECT base.scenario_key AS "сценарий",
        round(base.p95::numeric, 1) AS "p95 средний, мс",
        round(base.fail_pct::numeric, 2) AS "отказы, %",
        round(base.cpu_med::numeric, 2) AS "CPU API med, %",
-       round(base.ram_med::numeric, 1) AS "RAM API med, MiB",
+       round(base.ram_med::numeric, 1) AS "RAM API med, MB",
        round(base.spans::numeric, 0) AS "спанов среднее",
        round(base.export_cpu::numeric, 3) AS "CPU экспорта, с",
        round((base.rps - b.rps)::numeric, 1) AS "ΔRPS к off-default",
        round((base.p95 - b.p95)::numeric, 1) AS "Δp95 к off-default, мс",
        round((base.cpu_med - b.cpu_med)::numeric, 2) AS "ΔCPU к off-default, %",
-       round((base.ram_med - b.ram_med)::numeric, 1) AS "ΔRAM к off-default, MiB"
+       round((base.ram_med - b.ram_med)::numeric, 1) AS "ΔRAM к off-default, MB"
 FROM base
 LEFT JOIN baseline b ON b.scenario_key = base.scenario_key
 ORDER BY CASE base.scenario_key
@@ -355,7 +355,7 @@ WITH runs AS (
 )
 SELECT runs.started_at AS "time",
        runs.variant_key AS "конфигурация",
-       round(avg(x.ram_median / 1048576.0)::numeric, 1) AS "RAM API med, MiB"
+       round(avg(x.ram_median / 1000000.0)::numeric, 1) AS "RAM API med, MB"
 FROM runs
 JOIN lt_resources x ON x.run_id = runs.run_id AND x.component = 'api'
 WHERE ('$mode' <> 'detail' OR runs.run_id = {RUN}) AND $__timeFilter(runs.started_at)
@@ -401,8 +401,8 @@ SELECT runs.started_at AS "time",
        runs.variant_key AS "конфигурация",
        a.spans::bigint AS "спанов",
        round(a.cpu_s::numeric, 3) AS "CPU экспорта, с",
-       round((a.alloc_b / 1048576.0)::numeric, 1) AS "выделено, MiB",
-       round((a.out_b / 1048576.0)::numeric, 1) AS "записано, MiB",
+       round((a.alloc_b / 1000000.0)::numeric, 1) AS "выделено, MB",
+       round((a.out_b / 1000000.0)::numeric, 1) AS "записано, MB",
        round((a.cpu_s * 1000.0 / NULLIF(a.spans, 0))::numeric, 4) AS "CPU мс/спан",
        round((a.alloc_b / NULLIF(a.spans, 0))::numeric, 1) AS "байт/спан"
 FROM runs JOIN agg a ON a.run_id = runs.run_id
@@ -415,14 +415,14 @@ WITH runs AS (
   SELECT r.run_id, r.started_at, {VARIANT_KEY} AS variant_key
   FROM lt_runs r WHERE {FILTERS}
 ), agg AS (
-  SELECT run_id, container, avg(cpu_mean) AS cpu, avg(ram_mean_mib) AS ram
+  SELECT run_id, container, avg(cpu_mean) AS cpu, avg(ram_mean_mib * 1.048576) AS ram
   FROM lt_lr6_monitoring_summary GROUP BY run_id, container
 )
 SELECT runs.started_at AS "time",
        agg.container AS "контейнер",
        runs.variant_key AS "конфигурация",
        round(avg(agg.cpu)::numeric, 3) AS "CPU мониторинга, %",
-       round(avg(agg.ram)::numeric, 1) AS "RAM мониторинга, MiB"
+       round(avg(agg.ram)::numeric, 1) AS "RAM мониторинга, MB"
 FROM runs JOIN agg ON agg.run_id = runs.run_id
 WHERE ('$mode' <> 'detail' OR runs.run_id = {RUN}) AND $__timeFilter(runs.started_at)
 GROUP BY 1, 2, 3 ORDER BY 1
@@ -473,8 +473,8 @@ DETAIL_RESOURCE_SQL = f"""
 SELECT s.ts AS "time",
        s.run_id AS "прогон",
        round(max(s.cpu_pct) FILTER (WHERE s.component = 'api')::numeric, 2) AS "CPU API, %",
-       round((max(s.ram_bytes) FILTER (WHERE s.component = 'api') / 1048576.0)::numeric, 1)
-         AS "RAM API, MiB"
+       round((max(s.ram_bytes) FILTER (WHERE s.component = 'api') / 1000000.0)::numeric, 1)
+         AS "RAM API, MB"
 FROM lt_resource_samples s
 WHERE {detail_scope('s')} AND $__timeFilter(s.ts)
 GROUP BY 1, 2 ORDER BY 1
@@ -485,10 +485,10 @@ SELECT a.ts AS "time",
        a.run_id AS "прогон",
        max(a.tracing_spans_total)::bigint AS "спанов накоплено",
        round(max(a.tracing_export_cpu_seconds)::numeric, 3) AS "CPU экспорта, с накоплено",
-       round((max(a.tracing_export_allocated_bytes) / 1048576.0)::numeric, 1)
-         AS "выделено экспортом, MiB",
-       round((max(a.tracing_export_bytes) / 1048576.0)::numeric, 1)
-         AS "записано, MiB"
+       round((max(a.tracing_export_allocated_bytes) / 1000000.0)::numeric, 1)
+         AS "выделено экспортом, MB",
+       round((max(a.tracing_export_bytes) / 1000000.0)::numeric, 1)
+         AS "записано, MB"
 FROM lt_app_samples a
 WHERE {detail_scope('a')} AND $__timeFilter(a.ts)
 GROUP BY 1, 2 ORDER BY 1
@@ -499,7 +499,7 @@ SELECT m.ts AS "time",
        m.run_id AS "прогон",
        m.container AS "контейнер",
        round(m.cpu_percent::numeric, 3) AS "CPU, %",
-       round((m.ram_bytes / 1048576.0)::numeric, 1) AS "RAM, MiB"
+       round((m.ram_bytes / 1000000.0)::numeric, 1) AS "RAM, MB"
 FROM lt_lr6_monitoring_samples m
 WHERE {detail_scope('m')} AND $__timeFilter(m.ts)
 ORDER BY 1
@@ -542,7 +542,11 @@ SELECT 'lr6.' || e.key AS "параметр", e.value AS "значение"
 FROM lt_runs r, LATERAL jsonb_each_text(COALESCE(r.config->'lr6', '{{}}'::jsonb)) e
 WHERE r.run_id = {RUN}
 UNION ALL
-SELECT k.key AS "параметр", k.value AS "значение"
+SELECT k.key AS "параметр",
+       CASE WHEN k.key IN ('api_ram_mb','api_heap_mb','api_xms_mb')
+            AND k.value ~ '^[0-9]+$'
+            THEN round(k.value::numeric * 1.048576, 1)::text || ' MB'
+            ELSE k.value END AS "значение"
 FROM lt_runs r, LATERAL jsonb_each_text(r.config) k
 WHERE r.run_id = {RUN} AND k.key <> 'lr6'
 ORDER BY 1
@@ -563,6 +567,8 @@ GROUP BY s.operation ORDER BY max(s.p95_ms) DESC
 """
 
 TEXT = f"""## ЛР6 — трассировка и логирование: сравнение ресурсов
+
+**Единицы памяти:** MB = 1 000 000 байт. Исходные данные в PostgreSQL не меняются.
 
 **Тесты перезапускать не нужно:** здесь отображаются импортированные в PostgreSQL
 прогоны, включая незавершённые серии; будущие прогоны попадают сюда автоматически
@@ -644,7 +650,7 @@ def build_panels():
                              {"h": 8, "w": 12, "x": 0, "y": y}, "percent", "%"))
     pid += 1
     panels.append(timeseries(pid, "RAM API: median по конфигурациям", COMPARE_RAM_SQL,
-                             {"h": 8, "w": 12, "x": 12, "y": y}, "mbytes", "MiB"))
+                             {"h": 8, "w": 12, "x": 12, "y": y}, "suffix: MB", "MB"))
     pid += 1
     y += 8
     panels.append(timeseries(pid, "RPS и p95 по конфигурациям", COMPARE_PERF_SQL,
@@ -655,7 +661,7 @@ def build_panels():
     pid += 1
     y += 8
     panels.append(timeseries(pid, "Ресурсы средств мониторинга по конфигурациям", COMPARE_MON_SQL,
-                             {"h": 8, "w": 24, "x": 0, "y": y}, "short", "% / MiB"))
+                             {"h": 8, "w": 24, "x": 0, "y": y}, "short", "% / MB"))
     pid += 1
     y += 8
 
@@ -673,7 +679,7 @@ def build_panels():
                              {"h": 7, "w": 8, "x": 0, "y": y}, "short", ""))
     pid += 1
     panels.append(timeseries(pid, "CPU и RAM API", DETAIL_RESOURCE_SQL,
-                             {"h": 7, "w": 8, "x": 8, "y": y}, "percent", "% / MiB"))
+                             {"h": 7, "w": 8, "x": 8, "y": y}, "short", "% / MB"))
     pid += 1
     panels.append(timeseries(pid, "Трассировка: накопленные спаны и ресурсы экспорта", DETAIL_TRACE_SQL,
                              {"h": 7, "w": 8, "x": 16, "y": y}, "short", ""))
@@ -690,10 +696,20 @@ def build_panels():
                         y, h=10, w=12))
     pid += 1
     panels.append(timeseries(pid, "Ресурсы мониторинга за прогон", DETAIL_MON_SQL,
-                             {"h": 10, "w": 12, "x": 12, "y": y}, "short", "% / MiB"))
+                             {"h": 10, "w": 12, "x": 12, "y": y}, "short", "% / MB"))
     pid += 1
     y += 10
 
+    # Mixed CPU/memory panels must not format memory as percent. Fixed decimal MB
+    # suffix: SQL already converted the values; Grafana must not rescale them.
+    for p in panels:
+        if p.get("type") == "timeseries":
+            p["fieldConfig"]["overrides"].extend([
+                {"matcher": {"id": "byRegexp", "options": "/MB$/"},
+                 "properties": [{"id": "unit", "value": "suffix: MB"}]},
+                {"matcher": {"id": "byRegexp", "options": "/%$/"},
+                 "properties": [{"id": "unit", "value": "percent"}]},
+            ])
     return panels
 
 

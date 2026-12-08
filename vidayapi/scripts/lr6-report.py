@@ -45,6 +45,24 @@ def main_phase(report):
     return max(phases, key=lambda p: p.get("requests", 0))
 
 
+def mib_to_mb(value):
+    return value * 1.048576 if value is not None else None
+
+
+def memory_mb(raw_bytes, legacy_mib):
+    return raw_bytes / 1_000_000 if raw_bytes is not None else mib_to_mb(legacy_mib)
+
+
+def displayed_mb(row, key):
+    # Also render already saved aggregate JSON reports correctly.
+    legacy = {"rss_max_mb": "rss_max_mib", "api_ram_median_mb": "api_ram_median_mib",
+              "api_ram_median_mb_delta": "api_ram_median_mib_delta",
+              "monitoring_ram_mean_mb_sum": "monitoring_ram_mean_mib_sum"}
+    if key == "rss_max_mb" and row.get("rss_max_bytes") is not None:
+        return row["rss_max_bytes"] / 1_000_000
+    return row[key] if key in row else mib_to_mb(row.get(legacy[key]))
+
+
 def collect_run(directory, run_id):
     meta = load_json(os.path.join(directory, "metadata.json")) or {}
     report = load_json(os.path.join(directory, "report.json")) or {}
@@ -61,6 +79,7 @@ def collect_run(directory, run_id):
     api = (resources.get("components") or {}).get("api", {})
     cpu = api.get("cpu_percent", {})
     ram = api.get("ram_mib", {})
+    ram_bytes = api.get("ram_bytes", {})
     mon = monitor.get("containers", {})
     mon_cpu = [v.get("cpu_percent", {}).get("mean") for v in mon.values()]
     mon_mem = [v.get("memory_mib", {}).get("mean") for v in mon.values()]
@@ -87,6 +106,8 @@ def collect_run(directory, run_id):
         "api_cpu_mean_pct": cpu.get("mean"),
         "api_ram_median_mib": ram.get("median"),
         "api_ram_mean_mib": ram.get("mean"),
+        "api_ram_median_mb": memory_mb(ram_bytes.get("median"), ram.get("median")),
+        "api_ram_mean_mb": memory_mb(ram_bytes.get("mean"), ram.get("mean")),
         "spans_total": traces.get("spans_total"),
         "spans_per_second": traces.get("spans_per_second"),
         "span_p50_micros": (traces.get("duration_micros") or {}).get("p50"),
@@ -94,6 +115,7 @@ def collect_run(directory, run_id):
         "trace_bytes": traces.get("file_bytes"),
         "monitoring_cpu_mean_pct_sum": round(sum(mon_cpu), 3) if mon_cpu and all(x is not None for x in mon_cpu) else None,
         "monitoring_ram_mean_mib_sum": round(sum(mon_mem), 3) if mon_mem and all(x is not None for x in mon_mem) else None,
+        "monitoring_ram_mean_mb_sum": sum(mon_mem) * 1.048576 if mon_mem and all(x is not None for x in mon_mem) else None,
         "monitoring_containers": len(mon),
         "actuator_tracing_spans": last_app.get("tracing_spans_total"),
         "actuator_tracing_export_cpu_s": last_app.get("tracing_export_cpu_seconds") if last_app.get("tracing_export_cpu_unavailable") == 0 else None,
@@ -130,6 +152,7 @@ def collect_measurements(directory):
         if not res or "measurement_scope" not in res:
             continue
         res["rss_max_mib"] = res["rss_max_bytes"] / 1048576
+        res["rss_max_mb"] = res["rss_max_bytes"] / 1_000_000
         out.append(res)
     return out
 
@@ -152,6 +175,7 @@ def compare(runs):
             "api_cpu_median_pct_delta": delta(after.get("api_cpu_median_pct"), before.get("api_cpu_median_pct")),
             "api_cpu_median_pct_change": pct_change(after.get("api_cpu_median_pct"), before.get("api_cpu_median_pct")),
             "api_ram_median_mib_delta": delta(after.get("api_ram_median_mib"), before.get("api_ram_median_mib")),
+            "api_ram_median_mb_delta": delta(after.get("api_ram_median_mb"), before.get("api_ram_median_mb")),
             "api_cpu_ms_per_request_delta": delta(after.get("api_cpu_ms_per_request"), before.get("api_cpu_ms_per_request")),
             "rps_change": pct_change(after.get("rps"), before.get("rps")),
             "p95_ms_change": pct_change(after.get("p95_ms"), before.get("p95_ms")),
@@ -194,6 +218,7 @@ def markdown(report):
     lines.append("# ЛР6 — сводный отчёт по ресурсам (трассировка и логирование)")
     lines.append("")
     lines.append(f"Сформирован: {report['generated_at']}")
+    lines.append("\nПамять: MB = 1 000 000 байт. Исходные байты и совместимые поля MiB в JSON не изменяются.")
     lines.append("")
     measurements = report.get("measurements") or []
     if measurements:
@@ -201,39 +226,39 @@ def markdown(report):
         lines.append("")
         lines.append("Один bootJar, четыре свежих JVM; одинаковое число HTTP GET + одинаковая пауза экспорта. CPU/RSS только JVM приложения, не Gradle. RSS — максимум наблюдаемых отсчётов.")
         lines.append("")
-        lines.append("| label | HTTP requests | wall, с | CPU, с | CPU мс/запрос | RSS max, MiB | спанов всего | HTTP traceId совпало | request logs |")
+        lines.append("| label | HTTP requests | wall, с | CPU, с | CPU мс/запрос | RSS max, MB | спанов всего | HTTP traceId совпало | request logs |")
         lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
         for m in measurements:
-            lines.append(f"| {m['label']} | {m['requests']} | {fmt(m['wall_seconds'], 2)} | {fmt(m['cpu_seconds'], 2)} | {fmt(m['cpu_ms_per_request'], 3)} | {fmt(m['rss_max_mib'], 1)} | {m['spans_in_file']} | {m['http_traces_matched']} | {m['request_log_lines']} |")
+            lines.append(f"| {m['label']} | {m['requests']} | {fmt(m['wall_seconds'], 2)} | {fmt(m['cpu_seconds'], 2)} | {fmt(m['cpu_ms_per_request'], 3)} | {fmt(displayed_mb(m, 'rss_max_mb'), 1)} | {m['spans_in_file']} | {m['http_traces_matched']} | {m['request_log_lines']} |")
         lines.append("")
     lines.append("## 1. Все прогоны")
     lines.append("")
     lines.append("RPS/p95 и `запросов в фазе` относятся к фазе с максимальным числом запросов; CPU/RAM и CPU на запрос — к целому прогону. CPU time включает окно запуска генератора; не точный таймер каждого HTTP-запроса.")
     lines.append("")
-    lines.append("| run | сценарий | вариант | фаза | запросов в фазе | всего запросов | RPS | p95, мс | CPU API median, % | RAM API median, MiB | CPU с | CPU мс/запрос | спанов | проверен |")
+    lines.append("| run | сценарий | вариант | фаза | запросов в фазе | всего запросов | RPS | p95, мс | CPU API median, % | RAM API median, MB | CPU с | CPU мс/запрос | спанов | проверен |")
     lines.append("|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
     for run in report["runs"]:
-        lines.append(f"| {run['run_id']} | {run['scenario']} | {run['variant']} | {run['main_phase']} | {run['requests']} | {run['requests_total']} | {fmt(run['rps'], 1)} | {fmt(run['p95_ms'], 1)} | {fmt(run['api_cpu_median_pct'], 1)} | {fmt(run['api_ram_median_mib'], 1)} | {fmt(run['api_cpu_seconds_generator_window'])} | {fmt(run['api_cpu_ms_per_request'], 3)} | {run['spans_total']} | {run['validated']} |")
+        lines.append(f"| {run['run_id']} | {run['scenario']} | {run['variant']} | {run['main_phase']} | {run['requests']} | {run['requests_total']} | {fmt(run['rps'], 1)} | {fmt(run['p95_ms'], 1)} | {fmt(run['api_cpu_median_pct'], 1)} | {fmt(displayed_mb(run, 'api_ram_median_mb'), 1)} | {fmt(run['api_cpu_seconds_generator_window'])} | {fmt(run['api_cpu_ms_per_request'], 3)} | {run['spans_total']} | {run['validated']} |")
     lines.append("")
     lines.append("## 2. Попарные сравнения (только проверенные прогоны)")
     lines.append("")
-    lines.append("| сценарий | сравнение | ΔCPU п.п. | ΔRAM MiB | ΔCPU мс/запрос | ΔRPS % | Δp95 % |")
+    lines.append("| сценарий | сравнение | ΔCPU п.п. | ΔRAM MB | ΔCPU мс/запрос | ΔRPS % | Δp95 % |")
     lines.append("|---|---|---:|---:|---:|---:|---:|")
     for row in report["comparisons"]:
         for key in ("tracing_cost_default", "tracing_cost_extended", "extended_logging_cost", "extended_logging_cost_tracing_on"):
             d = row[key]
             if d is None:
                 continue
-            lines.append(f"| {row['scenario']} | {key} | {fmt(d['api_cpu_median_pct_delta'])} | {fmt(d['api_ram_median_mib_delta'])} | {fmt(d['api_cpu_ms_per_request_delta'], 3)} | {fmt(d['rps_change'])} | {fmt(d['p95_ms_change'])} |")
+            lines.append(f"| {row['scenario']} | {key} | {fmt(d['api_cpu_median_pct_delta'])} | {fmt(displayed_mb(d, 'api_ram_median_mb_delta'))} | {fmt(d['api_cpu_ms_per_request_delta'], 3)} | {fmt(d['rps_change'])} | {fmt(d['p95_ms_change'])} |")
     lines.append("")
     lines.append("## 3. Ресурсы средств мониторинга ЛР4")
     lines.append("")
-    lines.append("| run | контейнеров | CPU sum mean, % ядра | RAM sum mean, MiB |")
+    lines.append("| run | контейнеров | CPU sum mean, % ядра | RAM sum mean, MB |")
     lines.append("|---|---:|---:|---:|")
     for run in report["runs"]:
         lines.append(
             f"| {run['run_id']} | {run['monitoring_containers']} | "
-            f"{fmt(run['monitoring_cpu_mean_pct_sum'])} | {fmt(run['monitoring_ram_mean_mib_sum'])} |"
+            f"{fmt(run['monitoring_cpu_mean_pct_sum'])} | {fmt(displayed_mb(run, 'monitoring_ram_mean_mb_sum'))} |"
         )
     lines.append("")
     lines.append("## 4. Счётчики экспортёра из Actuator (непосредственно трассировка)")

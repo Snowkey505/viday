@@ -847,7 +847,7 @@ def write_markdown(summary, path):
     lines.append("")
     lines.append("## Ресурсы (min / max / median / mean)")
     lines.append("")
-    lines.append("| Компонент | CPU, % | RAM, MiB | Disk read, MiB/s | Disk write, MiB/s | Net RX, MiB/s | Net TX, MiB/s | PIDs max |")
+    lines.append("| Компонент | CPU, % | RAM, MB | Disk read, MB/s | Disk write, MB/s | Net RX, MB/s | Net TX, MB/s | PIDs max |")
     lines.append("|---|---|---|---|---|---|---|---:|")
     for component, res in sorted(summary["resources"]["components"].items()):
         if not res:
@@ -856,9 +856,9 @@ def write_markdown(summary, path):
             return (f"{stats['min']/scale:.2f} / {stats['max']/scale:.2f} / "
                     f"{stats['median']/scale:.2f} / {stats['mean']/scale:.2f}")
         lines.append(
-            f"| {component} | {fmt(res['cpu_percent'])} | {fmt(res['ram_bytes'], 1024**2)} | "
-            f"{fmt(res['disk_read_bps'], 1024**2)} | {fmt(res['disk_write_bps'], 1024**2)} | "
-            f"{fmt(res['net_rx_bps'], 1024**2)} | {fmt(res['net_tx_bps'], 1024**2)} | {res['pids_max']} |"
+            f"| {component} | {fmt(res['cpu_percent'])} | {fmt(res['ram_bytes'], 1_000_000)} | "
+            f"{fmt(res['disk_read_bps'], 1_000_000)} | {fmt(res['disk_write_bps'], 1_000_000)} | "
+            f"{fmt(res['net_rx_bps'], 1_000_000)} | {fmt(res['net_tx_bps'], 1_000_000)} | {res['pids_max']} |"
         )
     lines.append("")
     lines.append("## Findings")
