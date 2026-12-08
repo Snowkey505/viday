@@ -43,222 +43,231 @@ import java.util.concurrent.atomic.AtomicLong
 <span class="fc" id="L43">    private val bytesLocal = AtomicLong()</span>
 <span class="fc" id="L44">    private val cpuNanosLocal = AtomicLong()</span>
 <span class="fc" id="L45">    private val allocatedLocal = AtomicLong()</span>
-<span class="fc" id="L46">    private val droppedLocal = AtomicLong()</span>
-<span class="fc" id="L47">    private val failuresLocal = AtomicLong()</span>
+<span class="fc" id="L46">    private val failuresLocal = AtomicLong()</span>
+<span class="fc" id="L47">    private val cpuUnavailable = AtomicLong()</span>
+<span class="fc" id="L48">    private val allocationUnavailable = AtomicLong()</span>
 
-<span class="fc" id="L49">    private val spansCounter = counter(meterRegistry, &quot;viday_tracing_spans_total&quot;, &quot;Spans exported to NDJSON&quot;)</span>
-<span class="fc" id="L50">    private val bytesCounter = counter(meterRegistry, &quot;viday_tracing_export_bytes_total&quot;, &quot;Bytes written by span exporter&quot;)</span>
-<span class="fc" id="L51">    private val cpuCounter = counter(meterRegistry, &quot;viday_tracing_export_cpu_seconds_total&quot;, &quot;Thread CPU time spent in span export&quot;)</span>
-<span class="fc" id="L52">    private val allocationCounter = counter(meterRegistry, &quot;viday_tracing_export_allocated_bytes_total&quot;, &quot;Bytes allocated while exporting spans&quot;)</span>
-<span class="fc" id="L53">    private val droppedCounter = counter(meterRegistry, &quot;viday_tracing_dropped_spans_total&quot;, &quot;Spans dropped by the exporter&quot;)</span>
-<span class="fc" id="L54">    private val failureCounter = counter(meterRegistry, &quot;viday_tracing_export_failures_total&quot;, &quot;Failed span export batches&quot;)</span>
+<span class="fc" id="L50">    private val spansCounter = counter(meterRegistry, &quot;viday_tracing_spans_total&quot;, &quot;Spans exported to NDJSON&quot;)</span>
+<span class="fc" id="L51">    private val bytesCounter = counter(meterRegistry, &quot;viday_tracing_export_bytes_total&quot;, &quot;Bytes written by span exporter&quot;)</span>
+<span class="fc" id="L52">    private val cpuCounter = counter(meterRegistry, &quot;viday_tracing_export_cpu_seconds_total&quot;, &quot;Thread CPU time spent in span export&quot;)</span>
+<span class="fc" id="L53">    private val allocationCounter = counter(meterRegistry, &quot;viday_tracing_export_allocated_bytes_total&quot;, &quot;Bytes allocated while exporting spans&quot;)</span>
+<span class="fc" id="L54">    private val cpuUnavailableCounter = counter(meterRegistry, &quot;viday_tracing_export_cpu_unavailable_total&quot;, &quot;Batches without thread CPU measurement&quot;)</span>
+<span class="fc" id="L55">    private val allocationUnavailableCounter = counter(meterRegistry, &quot;viday_tracing_export_allocation_unavailable_total&quot;, &quot;Batches without allocation measurement&quot;)</span>
+<span class="fc" id="L56">    private val failureCounter = counter(meterRegistry, &quot;viday_tracing_export_failures_total&quot;, &quot;Failed span export batches&quot;)</span>
 
-<span class="fc" id="L56">    private val threadBean = ManagementFactory.getThreadMXBean()</span>
-<span class="pc bpc" id="L57" title="1 of 2 branches missed.">    private val allocationBean = threadBean as? com.sun.management.ThreadMXBean</span>
+<span class="fc" id="L58">    private val threadBean = ManagementFactory.getThreadMXBean()</span>
+<span class="pc bpc" id="L59" title="1 of 2 branches missed.">    private val allocationBean = threadBean as? com.sun.management.ThreadMXBean</span>
 
-<span class="fc" id="L59">    init {</span>
-<span class="pc bpc" id="L60" title="1 of 2 branches missed.">        output.parentFile?.mkdirs()</span>
-<span class="fc" id="L61">    }</span>
+<span class="fc" id="L61">    init {</span>
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">        output.parentFile?.mkdirs()</span>
+<span class="fc" id="L63">    }</span>
 
     override fun export(spans: MutableCollection&lt;SpanData&gt;): CompletableResultCode {
-<span class="pc bpc" id="L64" title="1 of 2 branches missed.">        if (spans.isEmpty()) return CompletableResultCode.ofSuccess()</span>
-<span class="fc" id="L65">        val thread = Thread.currentThread()</span>
-<span class="fc" id="L66">        val cpuBefore = threadCpuNanos(thread.id)</span>
-<span class="fc" id="L67">        val allocatedBefore = allocatedBytes(thread.id)</span>
-<span class="fc" id="L68">        return try {</span>
-<span class="fc" id="L69">            var written = 0L</span>
-<span class="fc" id="L70">            synchronized(lock) {</span>
-<span class="fc" id="L71">                val out = openWriter()</span>
-<span class="fc bfc" id="L72" title="All 2 branches covered.">                for (span in spans) {</span>
-<span class="fc" id="L73">                    val line = spanToJson(span)</span>
-<span class="fc" id="L74">                    out.write(line)</span>
-<span class="fc" id="L75">                    out.write('\n'.code)</span>
-<span class="fc" id="L76">                    written += line.length + 1</span>
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">        if (spans.isEmpty()) return CompletableResultCode.ofSuccess()</span>
+<span class="fc" id="L67">        val thread = Thread.currentThread()</span>
+<span class="fc" id="L68">        val cpuBefore = threadCpuNanos(thread.id)</span>
+<span class="fc" id="L69">        val allocatedBefore = allocatedBytes(thread.id)</span>
+<span class="fc" id="L70">        return try {</span>
+<span class="fc" id="L71">            var written = 0L</span>
+<span class="fc" id="L72">            synchronized(lock) {</span>
+<span class="fc" id="L73">                val out = openWriter()</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">                for (span in spans) {</span>
+<span class="fc" id="L75">                    val line = spanToJson(span)</span>
+<span class="fc" id="L76">                    out.write(line)</span>
+<span class="fc" id="L77">                    out.write('\n'.code)</span>
+<span class="fc" id="L78">                    written += line.toByteArray(Charsets.UTF_8).size + 1L</span>
                 }
                 // Фиксируем батч на диске: после прогона/теста файл можно читать сразу,
                 // не дожидаясь закрытия приложения.
-<span class="fc" id="L80">                out.flush()</span>
-<span class="fc" id="L81">            }</span>
-<span class="fc" id="L82">            record(cpuBefore, allocatedBefore, spans.size.toLong(), written)</span>
-<span class="fc" id="L83">            CompletableResultCode.ofSuccess()</span>
-<span class="nc" id="L84">        } catch (e: IOException) {</span>
-<span class="nc" id="L85">            failuresLocal.incrementAndGet()</span>
-<span class="pc bnc" id="L86" title="All 2 branches missed.">            failureCounter?.increment()</span>
-<span class="nc" id="L87">            CompletableResultCode.ofFailure()</span>
+<span class="fc" id="L82">                out.flush()</span>
+<span class="fc" id="L83">            }</span>
+<span class="fc" id="L84">            record(cpuBefore, allocatedBefore, spans.size.toLong(), written)</span>
+<span class="fc" id="L85">            CompletableResultCode.ofSuccess()</span>
+<span class="nc" id="L86">        } catch (e: IOException) {</span>
+<span class="nc" id="L87">            failuresLocal.incrementAndGet()</span>
+<span class="pc bnc" id="L88" title="All 2 branches missed.">            failureCounter?.increment()</span>
+<span class="nc" id="L89">            CompletableResultCode.ofFailure()</span>
         }
     }
 
-<span class="nc" id="L91">    override fun flush(): CompletableResultCode = try {</span>
-<span class="nc bnc" id="L92" title="All 2 branches missed.">        synchronized(lock) { writer?.flush() }</span>
-<span class="nc" id="L93">        CompletableResultCode.ofSuccess()</span>
-<span class="nc" id="L94">    } catch (e: IOException) {</span>
-<span class="nc" id="L95">        CompletableResultCode.ofFailure()</span>
-<span class="nc" id="L96">    }</span>
+<span class="nc" id="L93">    override fun flush(): CompletableResultCode = try {</span>
+<span class="nc bnc" id="L94" title="All 2 branches missed.">        synchronized(lock) { writer?.flush() }</span>
+<span class="nc" id="L95">        CompletableResultCode.ofSuccess()</span>
+<span class="nc" id="L96">    } catch (e: IOException) {</span>
+<span class="nc" id="L97">        CompletableResultCode.ofFailure()</span>
+<span class="nc" id="L98">    }</span>
 
-<span class="fc" id="L98">    override fun shutdown(): CompletableResultCode = try {</span>
-<span class="fc" id="L99">        synchronized(lock) {</span>
-<span class="pc bpc" id="L100" title="1 of 2 branches missed.">            writer?.flush()</span>
-<span class="pc bpc" id="L101" title="1 of 2 branches missed.">            writer?.close()</span>
-<span class="fc" id="L102">            writer = null</span>
-<span class="fc" id="L103">        }</span>
-<span class="fc" id="L104">        CompletableResultCode.ofSuccess()</span>
-<span class="pc" id="L105">    } catch (e: IOException) {</span>
-<span class="nc" id="L106">        CompletableResultCode.ofFailure()</span>
-<span class="fc" id="L107">    }</span>
+<span class="fc" id="L100">    override fun shutdown(): CompletableResultCode = try {</span>
+<span class="fc" id="L101">        synchronized(lock) {</span>
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">            writer?.flush()</span>
+<span class="pc bpc" id="L103" title="1 of 2 branches missed.">            writer?.close()</span>
+<span class="fc" id="L104">            writer = null</span>
+<span class="fc" id="L105">        }</span>
+<span class="fc" id="L106">        CompletableResultCode.ofSuccess()</span>
+<span class="pc" id="L107">    } catch (e: IOException) {</span>
+<span class="nc" id="L108">        CompletableResultCode.ofFailure()</span>
+<span class="fc" id="L109">    }</span>
 
     /** Снимок счётчиков для отчёта (используется и в unit-тесте). */
-<span class="fc" id="L110">    fun stats(): Map&lt;String, Long&gt; = mapOf(</span>
-<span class="fc" id="L111">        &quot;spans&quot; to spansLocal.get(),</span>
-<span class="fc" id="L112">        &quot;bytes&quot; to bytesLocal.get(),</span>
-<span class="fc" id="L113">        &quot;cpu_nanos&quot; to cpuNanosLocal.get(),</span>
-<span class="fc" id="L114">        &quot;allocated_bytes&quot; to allocatedLocal.get(),</span>
-<span class="fc" id="L115">        &quot;dropped&quot; to droppedLocal.get(),</span>
-<span class="fc" id="L116">        &quot;failures&quot; to failuresLocal.get(),</span>
-<span class="fc" id="L117">    )</span>
+<span class="fc" id="L112">    fun stats(): Map&lt;String, Long&gt; = mapOf(</span>
+<span class="fc" id="L113">        &quot;spans&quot; to spansLocal.get(),</span>
+<span class="fc" id="L114">        &quot;bytes&quot; to bytesLocal.get(),</span>
+<span class="fc" id="L115">        &quot;cpu_nanos&quot; to cpuNanosLocal.get(),</span>
+<span class="fc" id="L116">        &quot;allocated_bytes&quot; to allocatedLocal.get(),</span>
+        // BatchSpanProcessor queue drops are not observable in this exporter.
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">        &quot;cpu_measurement_available&quot; to (if (cpuUnavailable.get() == 0L) 1L else 0L),</span>
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        &quot;allocation_measurement_available&quot; to (if (allocationUnavailable.get() == 0L) 1L else 0L),</span>
+<span class="fc" id="L120">        &quot;failures&quot; to failuresLocal.get(),</span>
+<span class="fc" id="L121">    )</span>
 
-<span class="nc" id="L119">    fun outputFile(): File = output</span>
-
-    fun dropSpan() {
-<span class="nc" id="L122">        droppedLocal.incrementAndGet()</span>
-<span class="nc bnc" id="L123" title="All 2 branches missed.">        droppedCounter?.increment()</span>
-<span class="nc" id="L124">    }</span>
+<span class="nc" id="L123">    fun outputFile(): File = output</span>
 
     private fun openWriter(): BufferedWriter {
-<span class="fc" id="L127">        var out = writer</span>
-<span class="fc bfc" id="L128" title="All 2 branches covered.">        if (out == null) {</span>
-<span class="pc bpc" id="L129" title="1 of 2 branches missed.">            output.parentFile?.mkdirs()</span>
-<span class="pc bpc" id="L130" title="1 of 2 branches missed.">            out = output.bufferedWriter(Charsets.UTF_8)</span>
-<span class="fc" id="L131">            writer = out</span>
+<span class="fc" id="L126">        var out = writer</span>
+<span class="fc bfc" id="L127" title="All 2 branches covered.">        if (out == null) {</span>
+<span class="pc bpc" id="L128" title="1 of 2 branches missed.">            output.parentFile?.mkdirs()</span>
+<span class="pc bpc" id="L129" title="1 of 2 branches missed.">            out = output.bufferedWriter(Charsets.UTF_8)</span>
+<span class="fc" id="L130">            writer = out</span>
         }
-<span class="fc" id="L133">        return out</span>
+<span class="fc" id="L132">        return out</span>
     }
 
     private fun record(cpuBefore: Long, allocatedBefore: Long, count: Long, bytes: Long) {
-<span class="fc" id="L137">        val cpu = delta(threadCpuNanos(Thread.currentThread().id), cpuBefore)</span>
-<span class="fc" id="L138">        val allocated = delta(allocatedBytes(Thread.currentThread().id), allocatedBefore)</span>
-<span class="fc" id="L139">        spansLocal.addAndGet(count)</span>
-<span class="fc" id="L140">        bytesLocal.addAndGet(bytes)</span>
-<span class="fc" id="L141">        cpuNanosLocal.addAndGet(cpu)</span>
-<span class="fc" id="L142">        allocatedLocal.addAndGet(allocated)</span>
-<span class="pc bpc" id="L143" title="1 of 2 branches missed.">        spansCounter?.increment(count.toDouble())</span>
-<span class="pc bpc" id="L144" title="1 of 2 branches missed.">        bytesCounter?.increment(bytes.toDouble())</span>
-<span class="pc bpc" id="L145" title="1 of 2 branches missed.">        cpuCounter?.increment(cpu / 1_000_000_000.0)</span>
-<span class="pc bpc" id="L146" title="1 of 2 branches missed.">        allocationCounter?.increment(allocated.toDouble())</span>
-<span class="fc" id="L147">    }</span>
-
-    private fun delta(now: Long, before: Long): Long =
-<span class="pc bpc" id="L150" title="3 of 6 branches missed.">        if (now &gt;= 0 &amp;&amp; before &gt;= 0 &amp;&amp; now &gt;= before) now - before else 0</span>
-
-<span class="fc" id="L152">    private fun threadCpuNanos(threadId: Long): Long = try {</span>
-<span class="fc" id="L153">        threadBean.getThreadCpuTime(threadId)</span>
-<span class="nc" id="L154">    } catch (_: UnsupportedOperationException) {</span>
-<span class="pc" id="L155">        -1</span>
+<span class="fc" id="L136">        val cpu = delta(threadCpuNanos(Thread.currentThread().id), cpuBefore)</span>
+<span class="fc" id="L137">        val allocated = delta(allocatedBytes(Thread.currentThread().id), allocatedBefore)</span>
+<span class="fc" id="L138">        spansLocal.addAndGet(count)</span>
+<span class="fc" id="L139">        bytesLocal.addAndGet(bytes)</span>
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">        if (cpu &gt;= 0) {</span>
+<span class="fc" id="L141">            cpuNanosLocal.addAndGet(cpu)</span>
+<span class="pc bpc" id="L142" title="1 of 2 branches missed.">            cpuCounter?.increment(cpu / 1_000_000_000.0)</span>
+        } else {
+<span class="nc" id="L144">            cpuUnavailable.incrementAndGet()</span>
+<span class="nc bnc" id="L145" title="All 2 branches missed.">            cpuUnavailableCounter?.increment()</span>
+        }
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">        if (allocated &gt;= 0) {</span>
+<span class="fc" id="L148">            allocatedLocal.addAndGet(allocated)</span>
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">            allocationCounter?.increment(allocated.toDouble())</span>
+        } else {
+<span class="nc" id="L151">            allocationUnavailable.incrementAndGet()</span>
+<span class="nc bnc" id="L152" title="All 2 branches missed.">            allocationUnavailableCounter?.increment()</span>
+        }
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">        spansCounter?.increment(count.toDouble())</span>
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">        bytesCounter?.increment(bytes.toDouble())</span>
 <span class="fc" id="L156">    }</span>
 
-<span class="fc" id="L158">    private fun allocatedBytes(threadId: Long): Long = try {</span>
-<span class="pc bpc" id="L159" title="1 of 2 branches missed.">        allocationBean?.getThreadAllocatedBytes(threadId) ?: -1</span>
-<span class="nc" id="L160">    } catch (_: UnsupportedOperationException) {</span>
-<span class="pc" id="L161">        -1</span>
-<span class="fc" id="L162">    }</span>
+    private fun delta(now: Long, before: Long): Long =
+<span class="pc bpc" id="L159" title="3 of 6 branches missed.">        if (now &gt;= 0 &amp;&amp; before &gt;= 0 &amp;&amp; now &gt;= before) now - before else -1</span>
+
+<span class="fc" id="L161">    private fun threadCpuNanos(threadId: Long): Long = try {</span>
+<span class="fc" id="L162">        threadBean.getThreadCpuTime(threadId)</span>
+<span class="nc" id="L163">    } catch (_: UnsupportedOperationException) {</span>
+<span class="pc" id="L164">        -1</span>
+<span class="fc" id="L165">    }</span>
+
+<span class="fc" id="L167">    private fun allocatedBytes(threadId: Long): Long = try {</span>
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">        allocationBean?.getThreadAllocatedBytes(threadId) ?: -1</span>
+<span class="nc" id="L169">    } catch (_: UnsupportedOperationException) {</span>
+<span class="pc" id="L170">        -1</span>
+<span class="fc" id="L171">    }</span>
 
     private fun counter(registry: MeterRegistry?, name: String, description: String): Counter? =
-<span class="pc bpc" id="L165" title="1 of 2 branches missed.">        registry?.let { Counter.builder(name).description(description).register(it) }</span>
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">        registry?.let { Counter.builder(name).description(description).register(it) }</span>
 
     private fun spanToJson(span: SpanData): String {
-<span class="fc" id="L168">        val sb = StringBuilder(512)</span>
-<span class="fc" id="L169">        sb.append('{')</span>
-<span class="fc" id="L170">        str(sb, &quot;traceId&quot;, span.traceId)</span>
-<span class="fc" id="L171">        sb.append(',')</span>
-<span class="fc" id="L172">        str(sb, &quot;spanId&quot;, span.spanId)</span>
-<span class="fc" id="L173">        sb.append(',')</span>
-<span class="fc" id="L174">        str(sb, &quot;parentSpanId&quot;, span.parentSpanId)</span>
-<span class="fc" id="L175">        sb.append(',')</span>
-<span class="fc" id="L176">        str(sb, &quot;name&quot;, span.name)</span>
-<span class="fc" id="L177">        sb.append(',')</span>
-<span class="fc" id="L178">        str(sb, &quot;kind&quot;, span.kind.name)</span>
-<span class="fc" id="L179">        sb.append(',')</span>
-<span class="fc" id="L180">        str(sb, &quot;status&quot;, span.status.statusCode.name)</span>
-<span class="fc" id="L181">        sb.append(',')</span>
-<span class="fc" id="L182">        num(sb, &quot;startEpochNanos&quot;, span.startEpochNanos)</span>
-<span class="fc" id="L183">        sb.append(',')</span>
-<span class="fc" id="L184">        num(sb, &quot;endEpochNanos&quot;, span.endEpochNanos)</span>
-<span class="fc" id="L185">        sb.append(',')</span>
-<span class="fc" id="L186">        num(sb, &quot;durationMicros&quot;, (span.endEpochNanos - span.startEpochNanos) / 1_000L)</span>
-<span class="fc" id="L187">        sb.append(',')</span>
-<span class="pc bpc" id="L188" title="1 of 2 branches missed.">        str(sb, &quot;service&quot;, span.resource.getAttribute(SERVICE_NAME) ?: &quot;unknown&quot;)</span>
-<span class="fc" id="L189">        sb.append(',')</span>
-<span class="fc" id="L190">        str(sb, &quot;scope&quot;, span.instrumentationScopeInfo.name)</span>
-<span class="fc" id="L191">        sb.append(',')</span>
-<span class="fc" id="L192">        appendAttributes(sb, span)</span>
-<span class="fc" id="L193">        appendEvents(sb, span)</span>
-<span class="fc" id="L194">        return sb.toString()</span>
+<span class="fc" id="L177">        val sb = StringBuilder(512)</span>
+<span class="fc" id="L178">        sb.append('{')</span>
+<span class="fc" id="L179">        str(sb, &quot;traceId&quot;, span.traceId)</span>
+<span class="fc" id="L180">        sb.append(',')</span>
+<span class="fc" id="L181">        str(sb, &quot;spanId&quot;, span.spanId)</span>
+<span class="fc" id="L182">        sb.append(',')</span>
+<span class="fc" id="L183">        str(sb, &quot;parentSpanId&quot;, span.parentSpanId)</span>
+<span class="fc" id="L184">        sb.append(',')</span>
+<span class="fc" id="L185">        str(sb, &quot;name&quot;, span.name)</span>
+<span class="fc" id="L186">        sb.append(',')</span>
+<span class="fc" id="L187">        str(sb, &quot;kind&quot;, span.kind.name)</span>
+<span class="fc" id="L188">        sb.append(',')</span>
+<span class="fc" id="L189">        str(sb, &quot;status&quot;, span.status.statusCode.name)</span>
+<span class="fc" id="L190">        sb.append(',')</span>
+<span class="fc" id="L191">        num(sb, &quot;startEpochNanos&quot;, span.startEpochNanos)</span>
+<span class="fc" id="L192">        sb.append(',')</span>
+<span class="fc" id="L193">        num(sb, &quot;endEpochNanos&quot;, span.endEpochNanos)</span>
+<span class="fc" id="L194">        sb.append(',')</span>
+<span class="fc" id="L195">        num(sb, &quot;durationMicros&quot;, (span.endEpochNanos - span.startEpochNanos) / 1_000L)</span>
+<span class="fc" id="L196">        sb.append(',')</span>
+<span class="pc bpc" id="L197" title="1 of 2 branches missed.">        str(sb, &quot;service&quot;, span.resource.getAttribute(SERVICE_NAME) ?: &quot;unknown&quot;)</span>
+<span class="fc" id="L198">        sb.append(',')</span>
+<span class="fc" id="L199">        str(sb, &quot;scope&quot;, span.instrumentationScopeInfo.name)</span>
+<span class="fc" id="L200">        sb.append(',')</span>
+<span class="fc" id="L201">        appendAttributes(sb, span)</span>
+<span class="fc" id="L202">        appendEvents(sb, span)</span>
+<span class="fc" id="L203">        return sb.toString()</span>
     }
 
     // ЛР7: сериализация attributes/events вынесена из spanToJson (было CC 10).
     private fun appendAttributes(sb: StringBuilder, span: SpanData) {
-<span class="fc" id="L199">        sb.append(&quot;\&quot;attributes\&quot;:{&quot;)</span>
-<span class="fc" id="L200">        var first = true</span>
-<span class="fc" id="L201">        span.attributes.forEach { key, value -&gt;</span>
-<span class="pc bpc" id="L202" title="1 of 2 branches missed.">            if (!first) sb.append(',')</span>
-<span class="fc" id="L203">            first = false</span>
-<span class="pc bpc" id="L204" title="2 of 4 branches missed.">            str(sb, key.key, value?.toString() ?: &quot;&quot;)</span>
-<span class="fc" id="L205">        }</span>
-<span class="fc" id="L206">        sb.append('}')</span>
-<span class="fc" id="L207">    }</span>
+<span class="fc" id="L208">        sb.append(&quot;\&quot;attributes\&quot;:{&quot;)</span>
+<span class="fc" id="L209">        var first = true</span>
+<span class="fc" id="L210">        span.attributes.forEach { key, value -&gt;</span>
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">            if (!first) sb.append(',')</span>
+<span class="fc" id="L212">            first = false</span>
+<span class="pc bpc" id="L213" title="2 of 4 branches missed.">            str(sb, key.key, value?.toString() ?: &quot;&quot;)</span>
+<span class="fc" id="L214">        }</span>
+<span class="fc" id="L215">        sb.append('}')</span>
+<span class="fc" id="L216">    }</span>
 
     private fun appendEvents(sb: StringBuilder, span: SpanData) {
-<span class="fc" id="L210">        sb.append(&quot;,\&quot;events\&quot;:[&quot;)</span>
-<span class="fc" id="L211">        var firstEvent = true</span>
-<span class="pc bpc" id="L212" title="1 of 2 branches missed.">        for (event in span.events) {</span>
-<span class="nc bnc" id="L213" title="All 2 branches missed.">            if (!firstEvent) sb.append(',')</span>
-<span class="nc" id="L214">            firstEvent = false</span>
-<span class="nc" id="L215">            sb.append('{')</span>
-<span class="nc" id="L216">            str(sb, &quot;name&quot;, event.name)</span>
-<span class="nc" id="L217">            sb.append(',')</span>
-<span class="nc" id="L218">            num(sb, &quot;epochNanos&quot;, event.epochNanos)</span>
-<span class="nc" id="L219">            sb.append(',')</span>
-<span class="nc" id="L220">            appendAttributes(sb, event.attributes)</span>
-<span class="nc" id="L221">            sb.append('}')</span>
+<span class="fc" id="L219">        sb.append(&quot;,\&quot;events\&quot;:[&quot;)</span>
+<span class="fc" id="L220">        var firstEvent = true</span>
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">        for (event in span.events) {</span>
+<span class="nc bnc" id="L222" title="All 2 branches missed.">            if (!firstEvent) sb.append(',')</span>
+<span class="nc" id="L223">            firstEvent = false</span>
+<span class="nc" id="L224">            sb.append('{')</span>
+<span class="nc" id="L225">            str(sb, &quot;name&quot;, event.name)</span>
+<span class="nc" id="L226">            sb.append(',')</span>
+<span class="nc" id="L227">            num(sb, &quot;epochNanos&quot;, event.epochNanos)</span>
+<span class="nc" id="L228">            sb.append(',')</span>
+<span class="nc" id="L229">            appendAttributes(sb, event.attributes)</span>
+<span class="nc" id="L230">            sb.append('}')</span>
         }
-<span class="fc" id="L223">        sb.append(&quot;]}&quot;)</span>
-<span class="fc" id="L224">    }</span>
+<span class="fc" id="L232">        sb.append(&quot;]}&quot;)</span>
+<span class="fc" id="L233">    }</span>
 
     private fun appendAttributes(sb: StringBuilder, attributes: io.opentelemetry.api.common.Attributes) {
-<span class="nc" id="L227">        sb.append(&quot;\&quot;attributes\&quot;:{&quot;)</span>
-<span class="nc" id="L228">        var first = true</span>
-<span class="nc" id="L229">        attributes.forEach { key, value -&gt;</span>
-<span class="nc bnc" id="L230" title="All 2 branches missed.">            if (!first) sb.append(',')</span>
-<span class="nc" id="L231">            first = false</span>
-<span class="nc bnc" id="L232" title="All 4 branches missed.">            str(sb, key.key, value?.toString() ?: &quot;&quot;)</span>
-<span class="nc" id="L233">        }</span>
-<span class="nc" id="L234">        sb.append('}')</span>
-<span class="nc" id="L235">    }</span>
+<span class="nc" id="L236">        sb.append(&quot;\&quot;attributes\&quot;:{&quot;)</span>
+<span class="nc" id="L237">        var first = true</span>
+<span class="nc" id="L238">        attributes.forEach { key, value -&gt;</span>
+<span class="nc bnc" id="L239" title="All 2 branches missed.">            if (!first) sb.append(',')</span>
+<span class="nc" id="L240">            first = false</span>
+<span class="nc bnc" id="L241" title="All 4 branches missed.">            str(sb, key.key, value?.toString() ?: &quot;&quot;)</span>
+<span class="nc" id="L242">        }</span>
+<span class="nc" id="L243">        sb.append('}')</span>
+<span class="nc" id="L244">    }</span>
 
     private fun str(sb: StringBuilder, key: String, value: String) {
-<span class="fc" id="L238">        sb.append('&quot;').append(escape(key)).append(&quot;\&quot;:\&quot;&quot;).append(escape(value)).append('&quot;')</span>
-<span class="fc" id="L239">    }</span>
+<span class="fc" id="L247">        sb.append('&quot;').append(escape(key)).append(&quot;\&quot;:\&quot;&quot;).append(escape(value)).append('&quot;')</span>
+<span class="fc" id="L248">    }</span>
 
     private fun num(sb: StringBuilder, key: String, value: Long) {
-<span class="fc" id="L242">        sb.append('&quot;').append(escape(key)).append(&quot;\&quot;:&quot;).append(value)</span>
-<span class="fc" id="L243">    }</span>
+<span class="fc" id="L251">        sb.append('&quot;').append(escape(key)).append(&quot;\&quot;:&quot;).append(value)</span>
+<span class="fc" id="L252">    }</span>
 
     private fun escape(value: String): String {
-<span class="fc" id="L246">        val sb = StringBuilder(value.length)</span>
-<span class="fc bfc" id="L247" title="All 2 branches covered.">        for (ch in value) {</span>
-<span class="pc bpc" id="L248" title="5 of 6 branches missed.">            when (ch) {</span>
-<span class="nc" id="L249">                '&quot;' -&gt; sb.append(&quot;\\\&quot;&quot;)</span>
-<span class="nc" id="L250">                '\\' -&gt; sb.append(&quot;\\\\&quot;)</span>
-<span class="nc" id="L251">                '\n' -&gt; sb.append(&quot;\\n&quot;)</span>
-<span class="nc" id="L252">                '\r' -&gt; sb.append(&quot;\\r&quot;)</span>
-<span class="nc" id="L253">                '\t' -&gt; sb.append(&quot;\\t&quot;)</span>
-<span class="pc bpc" id="L254" title="1 of 2 branches missed.">                else -&gt; if (ch.code &lt; 0x20) sb.append(String.format(&quot;\\u%04x&quot;, ch.code)) else sb.append(ch)</span>
+<span class="fc" id="L255">        val sb = StringBuilder(value.length)</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        for (ch in value) {</span>
+<span class="pc bpc" id="L257" title="5 of 6 branches missed.">            when (ch) {</span>
+<span class="nc" id="L258">                '&quot;' -&gt; sb.append(&quot;\\\&quot;&quot;)</span>
+<span class="nc" id="L259">                '\\' -&gt; sb.append(&quot;\\\\&quot;)</span>
+<span class="nc" id="L260">                '\n' -&gt; sb.append(&quot;\\n&quot;)</span>
+<span class="nc" id="L261">                '\r' -&gt; sb.append(&quot;\\r&quot;)</span>
+<span class="nc" id="L262">                '\t' -&gt; sb.append(&quot;\\t&quot;)</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">                else -&gt; if (ch.code &lt; 0x20) sb.append(String.format(&quot;\\u%04x&quot;, ch.code)) else sb.append(ch)</span>
             }
         }
-<span class="fc" id="L257">        return sb.toString()</span>
+<span class="fc" id="L266">        return sb.toString()</span>
     }
 
     private companion object {
-<span class="pc" id="L261">        val SERVICE_NAME: AttributeKey&lt;String&gt; = AttributeKey.stringKey(&quot;service.name&quot;)</span>
+<span class="pc" id="L270">        val SERVICE_NAME: AttributeKey&lt;String&gt; = AttributeKey.stringKey(&quot;service.name&quot;)</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

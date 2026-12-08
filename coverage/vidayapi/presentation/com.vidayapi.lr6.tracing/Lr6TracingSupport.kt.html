@@ -24,7 +24,7 @@ object Lr6TracingSupport {
         exporter: SpanExporter,
 <span class="nc" id="L25">        scheduleDelayMs: Long = 1_000,</span>
 <span class="fc" id="L26">        maxBatchSize: Int = 512,</span>
-<span class="fc" id="L27">        maxQueueSize: Int = 2_048,</span>
+<span class="nc" id="L27">        maxQueueSize: Int = 2_048,</span>
 <span class="fc" id="L28">        sampler: Sampler = Sampler.alwaysOn(),</span>
     ): Lr6Sdk {
 <span class="fc" id="L30">        val processor = BatchSpanProcessor.builder(exporter)</span>
