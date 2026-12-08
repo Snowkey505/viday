@@ -1,0 +1,24 @@
+# =============================================================================
+# ЛР7 — конфиг статического анализа мобильного приложения (viday), detekt 1.23.8.
+# buildUponDefaultConfig = false: только требования ЛР7 — Cyclomatic <= 10
+# и официальный Kotlin code style (detekt-formatting / ktlint 0.50.0).
+# =============================================================================
+build:
+  maxIssues: 0
+  excludeCorrectable: false
+
+config:
+  validation: true
+  warningsAsErrors: true
+
+complexity:
+  active: true
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 10
+    ignoreSingleWhenExpression: false
+    ignoreSimpleWhenEntries: false
+    ignoreNestingFunctions: false
+
+formatting:
+  active: true
