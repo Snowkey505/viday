@@ -56,6 +56,8 @@ tasks.register<Exec>("halsteadCheck") {
 allprojects {
     repositories {
         mavenCentral()
+        // Fallback: не даёт 429 на общих IP CI-раннеров (GitHub Actions).
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
     }
 }
 
