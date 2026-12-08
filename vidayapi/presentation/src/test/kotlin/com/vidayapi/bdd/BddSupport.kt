@@ -12,6 +12,21 @@ import org.springframework.jdbc.core.JdbcTemplate
  */
 class BddSupport(private val jdbcTemplate: JdbcTemplate) {
 
+    /** Самое первое письмо по challenge — чтобы проверить аннулирование старого кода. */
+    fun readFirstChallengeCode(challengeId: String): String {
+        val body = jdbcTemplate.query(
+            """
+            SELECT body FROM viday.auth_email_outbox
+            WHERE challenge_id = ?::uuid
+            ORDER BY id ASC
+            LIMIT 1
+            """.trimIndent(),
+            { rs, _ -> rs.getString("body") },
+            challengeId,
+        ).firstOrNull() ?: error("Первое письмо для challenge $challengeId не найдено")
+        return extractCode(body)
+    }
+
     /** Код из письма, привязанного к конкретному challenge. */
     fun readChallengeCode(challengeId: String): String {
         val body = jdbcTemplate.query(
@@ -68,6 +83,19 @@ class BddSupport(private val jdbcTemplate: JdbcTemplate) {
             Int::class.java,
             challengeId,
         ) ?: 0
+
+    /** Неверные коды 2FA не должны выставлять блокировку аккаунта. */
+    fun isAccountLocked(username: String): Boolean =
+        jdbcTemplate.query(
+            """
+            SELECT (a.locked_until IS NOT NULL AND a.locked_until > CURRENT_TIMESTAMP)
+            FROM viday.user_auth a
+            JOIN viday."user" u ON u.id = a.user_id
+            WHERE u.username = ?
+            """.trimIndent(),
+            { rs, _ -> rs.getBoolean(1) },
+            username,
+        ).firstOrNull() == true
 
     fun userExists(username: String): Boolean =
         jdbcTemplate.query(

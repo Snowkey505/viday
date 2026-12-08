@@ -22,7 +22,13 @@ data class AuthResult(
     /** Через сколько секунд разрешена повторная отправка кода. */
     val resendAvailableInSeconds: Int? = null,
     /** Для RESEND_TOO_SOON: сколько секунд осталось ждать. */
-    val retryAfterSeconds: Int? = null
+    val retryAfterSeconds: Int? = null,
+    /** Токен pre-auth сессии; используется для verify/resend/resume. */
+    val sessionId: String? = null,
+    /** CAPTCHA второго фактора (картинка приходит вместе с ошибкой verify). */
+    val captchaId: String? = null,
+    val imageBase64: String? = null,
+    val softLockUntil: String? = null,
 )
 
 /**

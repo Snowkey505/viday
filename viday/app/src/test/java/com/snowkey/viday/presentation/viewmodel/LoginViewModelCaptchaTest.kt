@@ -11,7 +11,6 @@ import com.snowkey.viday.presentation.loginScreen.LoginViewModel
 import com.snowkey.viday.usecase.auth.ChangePasswordUseCase
 import com.snowkey.viday.usecase.auth.GetCaptchaUseCase
 import com.snowkey.viday.usecase.auth.LoginUseCase
-import com.snowkey.viday.usecase.auth.PasswordRecoveryUseCase
 import com.snowkey.viday.usecase.auth.ResendTwoFactorUseCase
 import com.snowkey.viday.usecase.auth.VerifyTwoFactorUseCase
 import io.mockk.coEvery
@@ -48,7 +47,6 @@ class LoginViewModelCaptchaTest {
     private val resendTwoFactorUseCase = mockk<ResendTwoFactorUseCase>(relaxed = true)
     private val getCaptchaUseCase = mockk<GetCaptchaUseCase>()
     private val changePasswordUseCase = mockk<ChangePasswordUseCase>(relaxed = true)
-    private val passwordRecoveryUseCase = mockk<PasswordRecoveryUseCase>(relaxed = true)
     private val prefs = mockk<PreferencesLocalDataSource>(relaxed = true)
 
     private lateinit var vm: LoginViewModel
@@ -63,7 +61,6 @@ class LoginViewModelCaptchaTest {
             resendTwoFactorUseCase = resendTwoFactorUseCase,
             getCaptchaUseCase = getCaptchaUseCase,
             changePasswordUseCase = changePasswordUseCase,
-            passwordRecoveryUseCase = passwordRecoveryUseCase,
             prefsDataSource = prefs,
         )
     }

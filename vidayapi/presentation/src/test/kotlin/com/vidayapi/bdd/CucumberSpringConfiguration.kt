@@ -52,6 +52,8 @@ class CucumberSpringConfiguration {
             registry.add("viday.auth.two-factor-resend-cooldown-seconds") { "1" }
             registry.add("viday.auth.captcha-after-attempts") { "3" }
             registry.add("viday.auth.captcha-max-attempts") { "3" }
+            // Мягкая пауза 2FA в тестах — 2 секунды вместо 10 минут.
+            registry.add("viday.auth.two-factor-soft-lock-seconds") { "2" }
             // JWT_SECRET: секрет CI (GitHub Actions / GitLab CI / Vault).
             // Если не задан — JwtSecretProvider сгенерирует эфемерный ключ,
             // поэтому тест остаётся самодостаточным локально.

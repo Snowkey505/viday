@@ -17,7 +17,13 @@ const val BASE_URL = "http://127.0.0.1:8080/"
 
 val networkModule = module {
     single {
-        GsonBuilder().create()
+        // Без GsonBuilder().setLenient() Retrofit упадёт на вложенных
+        // OffsetDateTime/LocalDateTime в 202-ответах (twoFactorChallenge,
+        // resume), когда поле приходит как ISO-строка, а DTO ожидает String?.
+        // Клиенту нужна только маска email и числа, время не используется.
+        GsonBuilder()
+            .setLenient()
+            .create()
     }
 
     single {

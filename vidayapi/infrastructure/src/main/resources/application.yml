@@ -77,4 +77,8 @@ viday:
     password-rotation-days: ${VIDAY_AUTH_PASSWORD_ROTATION_DAYS:90}
     two-factor-code-ttl-minutes: ${VIDAY_AUTH_TWO_FACTOR_TTL_MINUTES:5}
     two-factor-max-attempts: ${VIDAY_AUTH_TWO_FACTOR_MAX_ATTEMPTS:5}
+    two-factor-captcha-after-attempts: ${VIDAY_AUTH_TWO_FACTOR_CAPTCHA_AFTER_ATTEMPTS:3}
+    two-factor-max-captcha-cycles: ${VIDAY_AUTH_TWO_FACTOR_MAX_CAPTCHA_CYCLES:2}
+    two-factor-soft-lock-seconds: ${VIDAY_AUTH_TWO_FACTOR_SOFT_LOCK_SECONDS:600}
+    preauth-session-ttl-minutes: ${VIDAY_AUTH_PREAUTH_SESSION_TTL_MINUTES:10}
     password-change-token-ttl-minutes: ${VIDAY_AUTH_PASSWORD_CHANGE_TTL_MINUTES:10}

@@ -52,9 +52,12 @@ class ResendSteps {
     private fun requestResendOnce() {
         val challengeId = context.challengeId
             ?: error("Challenge второго фактора не создан")
-        context.lastResponse = http.post(
-            "/api/auth/2fa/resend",
-            mapOf("challengeId" to challengeId),
-        )
+        val body = mutableMapOf<String, Any>("challengeId" to challengeId)
+        context.sessionId?.let { body["sessionId"] = it }
+        context.twoFactorCaptchaId?.let { body["captchaId"] = it }
+        context.twoFactorCaptchaAnswer?.let { body["captchaAnswer"] = it }
+        context.twoFactorCaptchaId = null
+        context.twoFactorCaptchaAnswer = null
+        context.lastResponse = http.post("/api/auth/2fa/resend", body)
     }
 }

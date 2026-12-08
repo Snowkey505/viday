@@ -64,6 +64,7 @@ fun LoginScreen(
     val captchaAnswer by vm.captchaAnswerField.collectAsStateWithLifecycle()
     val showPasswordDialog by vm.showPasswordDialog.collectAsStateWithLifecycle()
     val resendSeconds by vm.resendSeconds.collectAsStateWithLifecycle()
+    val softLockSeconds by vm.softLockSeconds.collectAsStateWithLifecycle()
     val snackbarMessage by vm.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -120,6 +121,7 @@ fun LoginScreen(
                 twoFactorCode = twoFactorCode,
                 captchaAnswer = captchaAnswer,
                 resendSeconds = resendSeconds,
+                softLockSeconds = softLockSeconds,
                 showPasswordDialog = showPasswordDialog,
                 onUsernameChange = vm::updateUsername,
                 onPasswordChange = vm::updatePassword,
@@ -129,6 +131,8 @@ fun LoginScreen(
                 onVerifyTwoFactorClick = vm::verifyTwoFactor,
                 onResendTwoFactorClick = vm::resendTwoFactor,
                 onRefreshCaptchaClick = vm::refreshCaptcha,
+                onRefreshTwoFactorCaptchaClick = vm::refreshTwoFactorCaptcha,
+                onContinueAfterSoftLockClick = vm::continueAfterSoftLock,
                 onBackToLoginClick = vm::backToLogin,
                 onChangePasswordClick = vm::changePassword,
                 onTogglePasswordDialog = vm::togglePasswordDialog,
@@ -155,6 +159,7 @@ fun LoginScreenContent(
     twoFactorCode: String,
     captchaAnswer: String,
     resendSeconds: Int,
+    softLockSeconds: Int,
     showPasswordDialog: Boolean,
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
@@ -164,6 +169,8 @@ fun LoginScreenContent(
     onVerifyTwoFactorClick: (String) -> Unit,
     onResendTwoFactorClick: (String) -> Unit,
     onRefreshCaptchaClick: () -> Unit,
+    onRefreshTwoFactorCaptchaClick: () -> Unit,
+    onContinueAfterSoftLockClick: () -> Unit,
     onBackToLoginClick: () -> Unit,
     onChangePasswordClick: (String, String) -> Unit,
     onTogglePasswordDialog: () -> Unit,
@@ -173,80 +180,176 @@ fun LoginScreenContent(
     when (state) {
         is LoginUiState.Loading -> LoginLoading()
 
-        is LoginUiState.Success -> {
-            LaunchedEffect(Unit) {
-                onDone(state.userId)
-            }
-        }
+        is LoginUiState.Success -> LaunchedEffect(state.userId) { onDone(state.userId) }
 
-        is LoginUiState.TwoFactorRequired -> {
-            TwoFactorForm(
-                emailMasked = state.emailMasked,
-                code = twoFactorCode,
-                resendSeconds = resendSeconds,
-                onCodeChange = onTwoFactorCodeChange,
-                onVerifyClick = { onVerifyTwoFactorClick(state.challengeId) },
-                onResendClick = { onResendTwoFactorClick(state.challengeId) },
-                onBackClick = onBackToLoginClick,
-                isLoading = false
-            )
-        }
+        is LoginUiState.TwoFactorRequired -> renderTwoFactor(
+            state = state,
+            twoFactorCode = twoFactorCode,
+            captchaAnswer = captchaAnswer,
+            resendSeconds = resendSeconds,
+            onTwoFactorCodeChange = onTwoFactorCodeChange,
+            onCaptchaAnswerChange = onCaptchaAnswerChange,
+            onRefreshTwoFactorCaptchaClick = onRefreshTwoFactorCaptchaClick,
+            onVerifyTwoFactorClick = onVerifyTwoFactorClick,
+            onResendTwoFactorClick = onResendTwoFactorClick,
+            onBackToLoginClick = onBackToLoginClick
+        )
 
-        is LoginUiState.CaptchaRequired -> {
-            CaptchaForm(
-                imageBase64 = state.imageBase64,
-                answer = captchaAnswer,
-                message = state.messageResId?.let { stringResource(it) },
-                attemptsRemaining = state.attemptsRemaining,
-                onAnswerChange = onCaptchaAnswerChange,
-                onLoginClick = onLoginClick,
-                onRefreshClick = onRefreshCaptchaClick,
-                onBackClick = onBackToLoginClick,
-                isLoading = false
-            )
-        }
+        is LoginUiState.TwoFactorSoftLocked -> renderSoftLocked(
+            state = state,
+            softLockSeconds = softLockSeconds,
+            onContinueAfterSoftLockClick = onContinueAfterSoftLockClick,
+            onBackToLoginClick = onBackToLoginClick
+        )
 
-        is LoginUiState.PasswordChangeRequired -> {
-            PasswordChangeForm(
-                token = state.token,
-                onPasswordChange = { newPassword -> onChangePasswordClick(state.token, newPassword) }
-            )
-        }
+        is LoginUiState.CaptchaRequired -> renderCaptchaRequired(
+            state = state,
+            captchaAnswer = captchaAnswer,
+            onCaptchaAnswerChange = onCaptchaAnswerChange,
+            onLoginClick = onLoginClick,
+            onRefreshCaptchaClick = onRefreshCaptchaClick,
+            onBackToLoginClick = onBackToLoginClick
+        )
 
-        is LoginUiState.AccountLocked -> {
-            AccountLockedForm(
-                lockedUntil = state.lockedUntil,
-                onBackToLogin = onBackToLoginClick
-            )
-        }
+        is LoginUiState.PasswordChangeRequired -> renderPasswordChangeRequired(
+            token = state.token,
+            onChangePasswordClick = onChangePasswordClick
+        )
 
-        else -> {
-            LoginForm(
-                username = username,
-                password = password,
-                showPasswordDialog = showPasswordDialog,
-                isLoading = state is LoginUiState.Loading,
-                onUsernameChange = onUsernameChange,
-                onPasswordChange = onPasswordChange,
-                onLoginClick = onLoginClick,
-                toSignUp = toSignUp,
-                onTogglePasswordDialog = onTogglePasswordDialog
-            )
-        }
+        is LoginUiState.AccountLocked -> renderAccountLocked(
+            lockedUntil = state.lockedUntil,
+            onBackToLogin = onBackToLoginClick
+        )
+
+        else -> LoginForm(
+            username = username,
+            password = password,
+            showPasswordDialog = showPasswordDialog,
+            isLoading = state is LoginUiState.Loading,
+            onUsernameChange = onUsernameChange,
+            onPasswordChange = onPasswordChange,
+            onLoginClick = onLoginClick,
+            toSignUp = toSignUp,
+            onTogglePasswordDialog = onTogglePasswordDialog
+        )
     }
+}
+
+// ЛР7: ветка TwoFactorSoftLocked вынесена из LoginScreenContent (CC 10 -> 9).
+@Composable
+private fun renderSoftLocked(
+    state: LoginUiState.TwoFactorSoftLocked,
+    softLockSeconds: Int,
+    onContinueAfterSoftLockClick: () -> Unit,
+    onBackToLoginClick: () -> Unit
+) {
+    SoftLockedForm(
+        retryAfterSeconds = softLockSeconds.takeIf { it > 0 } ?: state.retryAfterSeconds,
+        onContinueClick = onContinueAfterSoftLockClick,
+        onBackClick = onBackToLoginClick
+    )
+}
+
+// ЛР7: ветка PasswordChangeRequired вынесена из LoginScreenContent (CC 10 -> 9).
+@Composable
+private fun renderPasswordChangeRequired(
+    token: String,
+    onChangePasswordClick: (String, String) -> Unit
+) {
+    PasswordChangeForm(
+        token = token,
+        onPasswordChange = { newPassword -> onChangePasswordClick(token, newPassword) }
+    )
+}
+
+// ЛР7: ветка AccountLocked вынесена из LoginScreenContent (CC 10 -> 9).
+@Composable
+private fun renderAccountLocked(
+    lockedUntil: String,
+    onBackToLogin: () -> Unit
+) {
+    AccountLockedForm(
+        lockedUntil = lockedUntil,
+        onBackToLogin = onBackToLogin
+    )
+}
+
+// ЛР7: ветка CaptchaRequired вынесена из LoginScreenContent (CC 11 -> 10).
+@Composable
+private fun renderCaptchaRequired(
+    state: LoginUiState.CaptchaRequired,
+    captchaAnswer: String,
+    onCaptchaAnswerChange: (String) -> Unit,
+    onLoginClick: () -> Unit,
+    onRefreshCaptchaClick: () -> Unit,
+    onBackToLoginClick: () -> Unit
+) {
+    CaptchaForm(
+        imageBase64 = state.imageBase64,
+        answer = captchaAnswer,
+        message = state.messageResId?.let { stringResource(it) },
+        attemptsRemaining = state.attemptsRemaining,
+        onAnswerChange = onCaptchaAnswerChange,
+        onLoginClick = onLoginClick,
+        onRefreshClick = onRefreshCaptchaClick,
+        onBackClick = onBackToLoginClick,
+        isLoading = false
+    )
+}
+
+// ЛР7: ветка TwoFactorRequired вынесена из LoginScreenContent (CC 12 -> 10).
+@Composable
+private fun renderTwoFactor(
+    state: LoginUiState.TwoFactorRequired,
+    twoFactorCode: String,
+    captchaAnswer: String,
+    resendSeconds: Int,
+    onTwoFactorCodeChange: (String) -> Unit,
+    onCaptchaAnswerChange: (String) -> Unit,
+    onRefreshTwoFactorCaptchaClick: () -> Unit,
+    onVerifyTwoFactorClick: (String) -> Unit,
+    onResendTwoFactorClick: (String) -> Unit,
+    onBackToLoginClick: () -> Unit
+) {
+    TwoFactorForm(
+        emailMasked = state.emailMasked,
+        code = twoFactorCode,
+        captchaRequired = state.captchaRequired,
+        captchaImageBase64 = state.captchaImageBase64,
+        captchaAnswer = if (state.captchaRequired) captchaAnswer else "",
+        attemptsRemaining = state.attemptsRemaining,
+        resendSeconds = resendSeconds,
+        onCodeChange = onTwoFactorCodeChange,
+        onCaptchaAnswerChange = onCaptchaAnswerChange,
+        onRefreshCaptchaClick = onRefreshTwoFactorCaptchaClick,
+        onVerifyClick = { onVerifyTwoFactorClick(state.challengeId) },
+        onResendClick = { onResendTwoFactorClick(state.challengeId) },
+        onBackClick = onBackToLoginClick,
+        isLoading = false
+    )
 }
 
 @Composable
 fun TwoFactorForm(
     emailMasked: String,
     code: String,
+    captchaRequired: Boolean,
+    captchaImageBase64: String?,
+    captchaAnswer: String,
+    attemptsRemaining: Int,
     resendSeconds: Int,
     onCodeChange: (String) -> Unit,
+    onCaptchaAnswerChange: (String) -> Unit,
+    onRefreshCaptchaClick: () -> Unit,
     onVerifyClick: () -> Unit,
     onResendClick: () -> Unit,
     onBackClick: () -> Unit,
     isLoading: Boolean
 ) {
+    val verifyEnabled = code.isNotBlank() &&
+        (!captchaRequired || captchaAnswer.isNotBlank()) &&
+        !isLoading
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -268,6 +371,14 @@ fun TwoFactorForm(
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (attemptsRemaining < 5) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.attempts_remaining, attemptsRemaining),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Spacer(modifier = Modifier.height(40.dp))
         UsernameInputField(
             username = code,
@@ -275,13 +386,22 @@ fun TwoFactorForm(
             isLoading = isLoading,
             label = stringResource(R.string.two_factor_code)
         )
-        Spacer(modifier = Modifier.height(32.dp))
+        if (captchaRequired) {
+            TwoFactorCaptchaBlock(
+                imageBase64 = captchaImageBase64,
+                answer = captchaAnswer,
+                onAnswerChange = onCaptchaAnswerChange,
+                onRefreshClick = onRefreshCaptchaClick,
+                isLoading = isLoading
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
         Button(
             onClick = onVerifyClick,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp),
-            enabled = code.isNotBlank() && !isLoading,
+            enabled = verifyEnabled,
             shape = RoundedCornerShape(12.dp)
         ) {
             if (isLoading) {
@@ -313,6 +433,111 @@ fun TwoFactorForm(
             )
         }
         TextButton(onClick = onBackClick, enabled = !isLoading) {
+            Text(
+                text = stringResource(R.string.back_to_login),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+// ЛР7: блок капчи вынесен из TwoFactorForm (CC 11 -> 9).
+@Composable
+private fun TwoFactorCaptchaBlock(
+    imageBase64: String?,
+    answer: String,
+    onAnswerChange: (String) -> Unit,
+    onRefreshClick: () -> Unit,
+    isLoading: Boolean
+) {
+    val captchaBitmap = remember(imageBase64) {
+        imageBase64?.let {
+            runCatching {
+                val bytes = Base64.decode(it, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }.getOrNull()
+        }
+    }
+    Spacer(modifier = Modifier.height(16.dp))
+    if (captchaBitmap != null) {
+        Image(
+            bitmap = captchaBitmap.asImageBitmap(),
+            contentDescription = stringResource(R.string.captcha_title),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(80.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentScale = ContentScale.Fit
+        )
+    } else {
+        Text(
+            text = stringResource(R.string.captcha_load_error),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+    Spacer(modifier = Modifier.height(16.dp))
+    UsernameInputField(
+        username = answer,
+        onUsernameChange = onAnswerChange,
+        isLoading = isLoading,
+        label = stringResource(R.string.captcha_answer)
+    )
+    TextButton(onClick = onRefreshClick, enabled = !isLoading) {
+        Text(
+            text = stringResource(R.string.captcha_refresh),
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
+fun SoftLockedForm(
+    retryAfterSeconds: Int,
+    onContinueClick: () -> Unit,
+    onBackClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(color = MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 60.dp, vertical = 120.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = stringResource(R.string.soft_locked_title),
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = if (retryAfterSeconds > 0) {
+                stringResource(R.string.soft_locked_hint, retryAfterSeconds)
+            } else {
+                stringResource(R.string.soft_locked_ready)
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(40.dp))
+        Button(
+            onClick = onContinueClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+            enabled = retryAfterSeconds <= 0,
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.continue_login),
+                style = MaterialTheme.typography.titleLarge
+            )
+        }
+        TextButton(onClick = onBackClick) {
             Text(
                 text = stringResource(R.string.back_to_login),
                 color = MaterialTheme.colorScheme.onSurfaceVariant

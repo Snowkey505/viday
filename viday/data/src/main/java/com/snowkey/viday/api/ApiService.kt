@@ -22,6 +22,15 @@ interface ApiService {
     @GET("api/auth/captcha")
     suspend fun getCaptcha(@Query("username") username: String): retrofit2.Response<CaptchaResponse>
 
+    @GET("api/auth/2fa/captcha")
+    suspend fun getTwoFactorCaptcha(
+        @Query("username") username: String,
+        @Query("sessionId") sessionId: String
+    ): retrofit2.Response<CaptchaResponse>
+
+    @POST("api/auth/2fa/resume")
+    suspend fun resumeTwoFactor(@Body request: ResumeTwoFactorRequest): retrofit2.Response<LoginResponse>
+
     @POST("api/auth/register")
     suspend fun register(@Body request: SignUpRequest): UserResponse
 

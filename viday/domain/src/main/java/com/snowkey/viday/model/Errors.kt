@@ -20,6 +20,12 @@ enum class AuthError {
     VALIDATION_ERROR,
     PASSWORD_CHANGE_REQUIRED,
     ACCOUNT_LOCKED,
+    /** Код уже использован — нужно запросить новый. */
+    CODE_ALREADY_USED,
+    /** Пауза сессии после перебора кодов; аккаунт не заблокирован. */
+    SOFT_LOCKED,
+    /** Нужна капча именно для второго фактора. */
+    TWO_FACTOR_CAPTCHA_REQUIRED,
     NETWORK_ERROR,
     SERVER_ERROR,
     UNKNOWN_ERROR

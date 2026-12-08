@@ -5,7 +5,9 @@ import com.vidayapi.model.AuthAccount
 import com.vidayapi.model.AuthCaptcha
 import com.vidayapi.model.AuthChallenge
 import com.vidayapi.model.AuthChallengePurpose
+import com.vidayapi.model.CaptchaPurpose
 import com.vidayapi.model.Error
+import com.vidayapi.model.PreAuthSession
 import com.vidayapi.model.Result
 import com.vidayapi.model.Role
 import com.vidayapi.model.left
@@ -58,6 +60,10 @@ class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepositor
             consumedAt = rs.getObject("consumed_at", OffsetDateTime::class.java),
             lastSentAt = rs.getObject("last_sent_at", OffsetDateTime::class.java),
             resendCount = rs.getInt("resend_count"),
+            sessionHash = rs.getString("session_hash"),
+            captchaRequired = rs.getBoolean("captcha_required"),
+            softLockUntil = rs.getObject("soft_lock_until", OffsetDateTime::class.java),
+            captchaCycles = rs.getInt("captcha_cycles"),
         )
     }
 
@@ -68,6 +74,20 @@ class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepositor
             answerHash = rs.getString("answer_hash"),
             attempts = rs.getInt("attempts"),
             maxAttempts = rs.getInt("max_attempts"),
+            expiresAt = rs.getObject("expires_at", OffsetDateTime::class.java),
+            consumedAt = rs.getObject("consumed_at", OffsetDateTime::class.java),
+            purpose = CaptchaPurpose.valueOf(rs.getString("purpose")),
+            sessionHash = rs.getString("session_hash"),
+        )
+    }
+
+    private val sessionMapper = RowMapper { rs: ResultSet, _ ->
+        PreAuthSession(
+            sessionHash = rs.getString("session_hash"),
+            userId = rs.getInt("user_id"),
+            status = rs.getString("status"),
+            softLockUntil = rs.getObject("soft_lock_until", OffsetDateTime::class.java),
+            createdAt = rs.getObject("created_at", OffsetDateTime::class.java),
             expiresAt = rs.getObject("expires_at", OffsetDateTime::class.java),
             consumedAt = rs.getObject("consumed_at", OffsetDateTime::class.java),
         )
@@ -231,8 +251,8 @@ class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepositor
                 """
                 INSERT INTO viday.auth_challenge
                     (id, user_id, purpose, code_hash, attempts, max_attempts, expires_at,
-                     last_sent_at, resend_count)
-                VALUES (?::uuid, ?, ?, ?, ?, ?, ?, ?, ?)
+                     last_sent_at, resend_count, session_hash, captcha_required, captcha_cycles)
+                VALUES (?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """.trimIndent(),
                 challenge.id.toString(),
                 challenge.userId,
@@ -243,6 +263,9 @@ class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepositor
                 challenge.expiresAt,
                 challenge.lastSentAt,
                 challenge.resendCount,
+                challenge.sessionHash,
+                challenge.captchaRequired,
+                challenge.captchaCycles,
             )
             Unit.right()
         } catch (e: DataAccessException) {
@@ -317,6 +340,8 @@ class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepositor
         expiresAt: OffsetDateTime,
         lastSentAt: OffsetDateTime,
         resendCount: Int,
+        captchaRequired: Boolean,
+        softLockUntil: OffsetDateTime?,
     ): Result<Unit> =
         try {
             val updated = jdbcTemplate.update(
@@ -327,6 +352,8 @@ class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepositor
                     expires_at = ?,
                     last_sent_at = ?,
                     resend_count = ?,
+                    captcha_required = ?,
+                    soft_lock_until = ?,
                     consumed_at = NULL
                 WHERE id = ?::uuid AND consumed_at IS NULL
                 """.trimIndent(),
@@ -335,6 +362,8 @@ class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepositor
                 expiresAt,
                 lastSentAt,
                 resendCount,
+                captchaRequired,
+                softLockUntil,
                 id.toString(),
             )
             if (updated > 0) Unit.right() else Error.NotFound.left()
@@ -368,8 +397,9 @@ class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepositor
             jdbcTemplate.update(
                 """
                 INSERT INTO viday.auth_captcha
-                    (id, username_normalized, answer_hash, attempts, max_attempts, expires_at)
-                VALUES (?::uuid, ?, ?, ?, ?, ?)
+                    (id, username_normalized, answer_hash, attempts, max_attempts, expires_at,
+                     purpose, session_hash)
+                VALUES (?::uuid, ?, ?, ?, ?, ?, ?, ?)
                 """.trimIndent(),
                 captcha.id.toString(),
                 captcha.usernameNormalized,
@@ -377,6 +407,8 @@ class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepositor
                 captcha.attempts,
                 captcha.maxAttempts,
                 captcha.expiresAt,
+                captcha.purpose.name,
+                captcha.sessionHash,
             )
             Unit.right()
         } catch (e: DataAccessException) {
@@ -436,6 +468,300 @@ class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepositor
                 """.trimIndent(),
                 consumedAt,
                 usernameNormalized,
+            )
+            Unit.right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    // --- Устойчивость 2FA --------------------------------------------------
+
+    override fun createSession(session: PreAuthSession): Result<Unit> =
+        try {
+            jdbcTemplate.update(
+                """
+                INSERT INTO viday.auth_preauth_session
+                    (session_hash, user_id, status, soft_lock_until, created_at, expires_at, consumed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+                session.sessionHash,
+                session.userId,
+                session.status,
+                session.softLockUntil,
+                session.createdAt,
+                session.expiresAt,
+                session.consumedAt,
+            )
+            Unit.right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun findSessionByHash(sessionHash: String): Result<PreAuthSession?> =
+        try {
+            jdbcTemplate.query(
+                "SELECT * FROM viday.auth_preauth_session WHERE session_hash = ?",
+                sessionMapper,
+                sessionHash,
+            ).firstOrNull().right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun findActiveSession(
+        userId: Int,
+        sessionHash: String,
+        now: OffsetDateTime,
+    ): Result<PreAuthSession?> =
+        try {
+            jdbcTemplate.query(
+                """
+                SELECT * FROM viday.auth_preauth_session
+                WHERE session_hash = ? AND user_id = ? AND status = 'ACTIVE'
+                  AND consumed_at IS NULL AND expires_at > ?
+                """.trimIndent(),
+                sessionMapper,
+                sessionHash,
+                userId,
+                now,
+            ).firstOrNull().right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun updateSession(
+        sessionHash: String,
+        status: String,
+        softLockUntil: OffsetDateTime?,
+        consumedAt: OffsetDateTime?,
+    ): Result<Unit> =
+        try {
+            jdbcTemplate.update(
+                """
+                UPDATE viday.auth_preauth_session
+                SET status = ?, soft_lock_until = ?, consumed_at = COALESCE(?, consumed_at)
+                WHERE session_hash = ?
+                """.trimIndent(),
+                status,
+                softLockUntil,
+                consumedAt,
+                sessionHash,
+            )
+            Unit.right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun findActiveChallengeBySession(
+        sessionHash: String,
+        purpose: AuthChallengePurpose,
+        now: OffsetDateTime,
+    ): Result<AuthChallenge?> =
+        try {
+            jdbcTemplate.query(
+                """
+                SELECT * FROM viday.auth_challenge
+                WHERE session_hash = ? AND purpose = ? AND consumed_at IS NULL AND expires_at > ?
+                ORDER BY created_at DESC LIMIT 1
+                """.trimIndent(),
+                challengeMapper,
+                sessionHash,
+                purpose.name,
+                now,
+            ).firstOrNull().right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun invalidateActiveChallengesForSession(
+        userId: Int,
+        sessionHash: String,
+        purpose: AuthChallengePurpose,
+        now: OffsetDateTime,
+    ): Result<Unit> =
+        try {
+            jdbcTemplate.update(
+                """
+                UPDATE viday.auth_challenge
+                SET consumed_at = ?
+                WHERE user_id = ? AND session_hash = ? AND purpose = ? AND consumed_at IS NULL
+                """.trimIndent(),
+                now,
+                userId,
+                sessionHash,
+                purpose.name,
+            )
+            Unit.right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun lockChallengeForUpdate(id: UUID): Result<AuthChallenge?> =
+        try {
+            jdbcTemplate.query(
+                "SELECT * FROM viday.auth_challenge WHERE id = ?::uuid FOR UPDATE",
+                challengeMapper,
+                id.toString(),
+            ).firstOrNull().right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun resetChallengeAttempts(id: UUID): Result<Unit> =
+        try {
+            jdbcTemplate.update(
+                "UPDATE viday.auth_challenge SET attempts = 0 WHERE id = ?::uuid",
+                id.toString(),
+            )
+            Unit.right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun setChallengeCaptchaRequired(id: UUID, required: Boolean): Result<Unit> =
+        try {
+            jdbcTemplate.update(
+                "UPDATE viday.auth_challenge SET captcha_required = ? WHERE id = ?::uuid",
+                required,
+                id.toString(),
+            )
+            Unit.right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun registerCaptchaCycle(
+        id: UUID,
+        cycles: Int,
+        softLockUntil: OffsetDateTime?,
+    ): Result<Unit> =
+        try {
+            jdbcTemplate.update(
+                """
+                UPDATE viday.auth_challenge
+                SET captcha_cycles = ?, attempts = 0, captcha_required = FALSE,
+                    soft_lock_until = COALESCE(?, soft_lock_until)
+                WHERE id = ?::uuid
+                """.trimIndent(),
+                cycles,
+                softLockUntil,
+                id.toString(),
+            )
+            Unit.right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun softLockChallenge(id: UUID, until: OffsetDateTime): Result<Unit> =
+        try {
+            jdbcTemplate.update(
+                "UPDATE viday.auth_challenge SET soft_lock_until = ? WHERE id = ?::uuid",
+                until,
+                id.toString(),
+            )
+            Unit.right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun reserveCode(
+        fingerprint: String,
+        userId: Int,
+        challengeId: UUID,
+        purpose: AuthChallengePurpose,
+        expiresAt: OffsetDateTime,
+        now: OffsetDateTime,
+    ): Result<Boolean> =
+        try {
+            jdbcTemplate.update(
+                "DELETE FROM viday.auth_code_registry WHERE fingerprint = ? AND expires_at <= ?",
+                fingerprint,
+                now,
+            )
+            val inserted = jdbcTemplate.update(
+                """
+                INSERT INTO viday.auth_code_registry
+                    (fingerprint, user_id, challenge_id, purpose, expires_at)
+                VALUES (?, ?, ?::uuid, ?, ?)
+                ON CONFLICT (fingerprint) DO NOTHING
+                """.trimIndent(),
+                fingerprint,
+                userId,
+                challengeId.toString(),
+                purpose.name,
+                expiresAt,
+            )
+            (inserted > 0).right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun claimCode(
+        fingerprint: String,
+        challengeId: UUID,
+        now: OffsetDateTime,
+    ): Result<Boolean> =
+        try {
+            val owner = jdbcTemplate.query(
+                """
+                UPDATE viday.auth_code_registry
+                SET status = 'USED', used_at = ?, used_challenge_id = ?::uuid
+                WHERE fingerprint = ? AND status = 'ACTIVE' AND expires_at > ?
+                RETURNING challenge_id
+                """.trimIndent(),
+                { rs, _ -> rs.getString("challenge_id") },
+                now,
+                challengeId.toString(),
+                fingerprint,
+                now,
+            ).firstOrNull()
+            if (owner == null) false.right() else (owner == challengeId.toString()).right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun voidCodesForChallenge(challengeId: UUID, now: OffsetDateTime): Result<Unit> =
+        try {
+            jdbcTemplate.update(
+                """
+                UPDATE viday.auth_code_registry
+                SET status = 'VOID', used_at = COALESCE(used_at, ?)
+                WHERE challenge_id = ?::uuid AND status = 'ACTIVE'
+                """.trimIndent(),
+                now,
+                challengeId.toString(),
+            )
+            Unit.right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun cleanupExpiredCodes(now: OffsetDateTime): Result<Unit> =
+        try {
+            jdbcTemplate.update(
+                "DELETE FROM viday.auth_code_registry WHERE expires_at <= ?",
+                now,
+            )
+            Unit.right()
+        } catch (e: DataAccessException) {
+            Error.StorageFailure.left()
+        }
+
+    override fun invalidateActiveCaptchasForSession(
+        sessionHash: String,
+        purpose: CaptchaPurpose,
+        now: OffsetDateTime,
+    ): Result<Unit> =
+        try {
+            jdbcTemplate.update(
+                """
+                UPDATE viday.auth_captcha
+                SET consumed_at = ?
+                WHERE session_hash = ? AND purpose = ? AND consumed_at IS NULL
+                """.trimIndent(),
+                now,
+                sessionHash,
+                purpose.name,
             )
             Unit.right()
         } catch (e: DataAccessException) {

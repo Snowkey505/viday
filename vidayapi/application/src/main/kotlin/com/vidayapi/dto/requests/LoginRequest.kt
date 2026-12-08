@@ -6,4 +6,6 @@ data class LoginRequest(
     /** Заполняется, если backend ответил captchaRequired. */
     val captchaId: String? = null,
     val captchaAnswer: String? = null,
+    /** Токен pre-auth сессии при повторном входе/после перезапуска приложения. */
+    val sessionId: String? = null,
 )

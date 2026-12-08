@@ -5,7 +5,8 @@ data class LoginRequest(
     val password: String,
     /** Заполняется только если backend ответил captchaRequired. */
     val captchaId: String? = null,
-    val captchaAnswer: String? = null
+    val captchaAnswer: String? = null,
+    val sessionId: String? = null
 )
 
 data class SignUpRequest(
@@ -17,11 +18,21 @@ data class SignUpRequest(
 
 data class VerifyTwoFactorRequest(
     val challengeId: String,
-    val code: String
+    val code: String,
+    val sessionId: String? = null,
+    val captchaId: String? = null,
+    val captchaAnswer: String? = null
 )
 
 data class ResendTwoFactorRequest(
-    val challengeId: String
+    val challengeId: String,
+    val sessionId: String? = null,
+    val captchaId: String? = null,
+    val captchaAnswer: String? = null
+)
+
+data class ResumeTwoFactorRequest(
+    val sessionId: String
 )
 
 data class PasswordChangeRequest(

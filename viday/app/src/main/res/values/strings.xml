@@ -89,6 +89,13 @@
     <string name="code_expired">Код устарел. Войдите заново.</string>
     <string name="code_resent">Новый код отправлен на почту</string>
     <string name="resend_too_soon">Повторная отправка пока недоступна</string>
+    <string name="two_factor_captcha_hint">Введите код из письма и символы с картинки</string>
+    <string name="code_already_used">Этот код уже использован. Запросите новый.</string>
+    <string name="soft_locked">Слишком много попыток. Подождите %1$d с, затем продолжите вход.</string>
+    <string name="soft_locked_title">Слишком много попыток</string>
+    <string name="soft_locked_hint">Подождите %1$d с, затем продолжите вход. Аккаунт не заблокирован.</string>
+    <string name="soft_locked_ready">Можно продолжить вход без повторного пароля.</string>
+    <string name="continue_login">Продолжить вход</string>
     <string name="email_delivery_error">Не удалось отправить письмо. Попробуйте позже.</string>
     <string name="user_already_exists">Пользователь с таким именем или email уже существует</string>
     <string name="validation_error">Проверьте введённые данные</string>

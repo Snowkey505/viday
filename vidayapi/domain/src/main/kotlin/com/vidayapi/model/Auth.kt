@@ -33,6 +33,28 @@ enum class AuthChallengePurpose {
     PASSWORD_RECOVERY,
 }
 
+/** Назначение CAPTCHA: вход по паролю или подтверждение второго фактора. */
+enum class CaptchaPurpose {
+    LOGIN_PASSWORD,
+    LOGIN_2FA,
+}
+
+/**
+ * Непрозрачная pre-auth сессия между верным паролем и верным кодом 2FA.
+ * В БД хранится только [sessionHash] = SHA-256(raw token).
+ */
+data class PreAuthSession(
+    val sessionHash: String,
+    val userId: Int,
+    val status: String = "ACTIVE",
+    val softLockUntil: OffsetDateTime? = null,
+    val createdAt: OffsetDateTime = OffsetDateTime.now(),
+    val expiresAt: OffsetDateTime,
+    val consumedAt: OffsetDateTime? = null,
+) {
+    val isActive: Boolean get() = status == "ACTIVE" && consumedAt == null
+}
+
 /**
  * Одноразовый код. В БД хранится только [codeHash] (BCrypt); сам код
  * передаётся пользователю письмом и повторно из БД не читается.
@@ -50,6 +72,14 @@ data class AuthChallenge(
     val lastSentAt: OffsetDateTime = OffsetDateTime.now(),
     /** Сколько раз код уже переотправляли (защита от email-спама). */
     val resendCount: Int = 0,
+    /** Хеш pre-auth сессии, которой принадлежит код. */
+    val sessionHash: String? = null,
+    /** Требуется капча перед вводом кода (после 3 неверных попыток). */
+    val captchaRequired: Boolean = false,
+    /** Пауза для сессии после исчерпания циклов капчи. Аккаунт не блокируется. */
+    val softLockUntil: OffsetDateTime? = null,
+    /** Сколько раз капча была успешно решена для этого challenge. */
+    val captchaCycles: Int = 0,
 )
 
 /**
@@ -67,6 +97,8 @@ data class AuthCaptcha(
     val maxAttempts: Int,
     val expiresAt: OffsetDateTime,
     val consumedAt: OffsetDateTime? = null,
+    val purpose: CaptchaPurpose = CaptchaPurpose.LOGIN_PASSWORD,
+    val sessionHash: String? = null,
 )
 
 /** Состояние счётчика неудачных попыток после очередной ошибки пароля. */

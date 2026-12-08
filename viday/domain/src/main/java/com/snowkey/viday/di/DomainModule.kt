@@ -8,6 +8,8 @@ import com.snowkey.viday.usecase.auth.SignupUseCase
 import com.snowkey.viday.usecase.auth.VerifyTwoFactorUseCase
 import com.snowkey.viday.usecase.auth.ResendTwoFactorUseCase
 import com.snowkey.viday.usecase.auth.GetCaptchaUseCase
+import com.snowkey.viday.usecase.auth.GetTwoFactorCaptchaUseCase
+import com.snowkey.viday.usecase.auth.ResumeTwoFactorUseCase
 import com.snowkey.viday.usecase.auth.ChangePasswordUseCase
 import com.snowkey.viday.usecase.auth.PasswordRecoveryUseCase
 import com.snowkey.viday.usecase.user.FollowCreatorUseCase
@@ -31,6 +33,8 @@ val domainModule = module {
     factory { VerifyTwoFactorUseCase(get()) }
     factory { ResendTwoFactorUseCase(get()) }
     factory { GetCaptchaUseCase(get()) }
+    factory { GetTwoFactorCaptchaUseCase(get()) }
+    factory { ResumeTwoFactorUseCase(get()) }
     factory { ChangePasswordUseCase(get()) }
     factory { PasswordRecoveryUseCase(get()) }
 

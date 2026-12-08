@@ -1,6 +1,5 @@
 package com.snowkey.viday.presentation.loginScreen
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.snowkey.viday.R
@@ -10,8 +9,9 @@ import com.snowkey.viday.model.AuthData
 import com.snowkey.viday.model.AuthError
 import com.snowkey.viday.usecase.auth.ChangePasswordUseCase
 import com.snowkey.viday.usecase.auth.GetCaptchaUseCase
+import com.snowkey.viday.usecase.auth.GetTwoFactorCaptchaUseCase
 import com.snowkey.viday.usecase.auth.LoginUseCase
-import com.snowkey.viday.usecase.auth.PasswordRecoveryUseCase
+import com.snowkey.viday.usecase.auth.ResumeTwoFactorUseCase
 import com.snowkey.viday.usecase.auth.ResendTwoFactorUseCase
 import com.snowkey.viday.usecase.auth.VerifyTwoFactorUseCase
 import kotlinx.coroutines.Job
@@ -27,8 +27,9 @@ class LoginViewModel(
     private val resendTwoFactorUseCase: ResendTwoFactorUseCase,
     private val getCaptchaUseCase: GetCaptchaUseCase,
     private val changePasswordUseCase: ChangePasswordUseCase,
-    private val passwordRecoveryUseCase: PasswordRecoveryUseCase,
-    private val prefsDataSource: PreferencesLocalDataSource
+    private val prefsDataSource: PreferencesLocalDataSource,
+    private val getTwoFactorCaptchaUseCase: GetTwoFactorCaptchaUseCase? = null,
+    private val resumeTwoFactorUseCase: ResumeTwoFactorUseCase? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<LoginUiState>(LoginUiState.Idle)
     val uiState = _uiState.asStateFlow()
@@ -48,8 +49,15 @@ class LoginViewModel(
     private val _showPasswordDialog = MutableStateFlow(false)
     val showPasswordDialog = _showPasswordDialog.asStateFlow()
 
-    /** Одноразовый идентификатор текущей CAPTCHA (клиенту не показывается). */
+    /** Одноразовый идентификатор CAPTCHA для входа по паролю. */
     private var captchaId: String? = null
+
+    /** Непрозрачный токен pre-auth сессии; в БД хранится только его хеш. */
+    private var sessionId: String = ""
+
+    private val _softLockSeconds = MutableStateFlow(0)
+    val softLockSeconds = _softLockSeconds.asStateFlow()
+    private var softLockJob: Job? = null
 
     /** Сколько секунд осталось до разрешённой повторной отправки кода. */
     private val _resendSeconds = MutableStateFlow(0)
@@ -69,6 +77,8 @@ class LoginViewModel(
                 if (_usernameField.value.isBlank()) {
                     _usernameField.value = saved.login
                 }
+                sessionId = saved.sessionId
+                if (sessionId.isNotBlank()) resumeTwoFactor()
             }
         }
     }
@@ -115,7 +125,8 @@ class LoginViewModel(
                     username = _usernameField.value.trim(),
                     password = _passwordField.value,
                     captchaId = requestCaptchaId,
-                    captchaAnswer = requestCaptchaAnswer
+                    captchaAnswer = requestCaptchaAnswer,
+                    sessionId = sessionId.takeIf { it.isNotBlank() }
                 )
                 when (response.error) {
                     AuthError.OK -> onAuthenticated(response.userId)
@@ -161,10 +172,39 @@ class LoginViewModel(
 
     fun backToLogin() {
         captchaId = null
+        sessionId = ""
         _captchaAnswerField.value = ""
         _twoFactorCodeField.value = ""
         stopResendCountdown()
+        stopSoftLockCountdown()
         _uiState.value = LoginUiState.Idle
+    }
+
+    private fun stopSoftLockCountdown() {
+        softLockJob?.cancel()
+        softLockJob = null
+        _softLockSeconds.value = 0
+    }
+
+    private fun startSoftLockCountdown(seconds: Int) {
+        stopSoftLockCountdown()
+        _softLockSeconds.value = seconds.coerceAtLeast(0)
+        softLockJob = viewModelScope.launch {
+            while (_softLockSeconds.value > 0) {
+                delay(1_000)
+                _softLockSeconds.value -= 1
+            }
+            if (_uiState.value is LoginUiState.TwoFactorSoftLocked) continueAfterSoftLock()
+        }
+    }
+
+    /** Продолжение после мягкой паузы: не требует повторного ввода пароля. */
+    fun continueAfterSoftLock() {
+        if (sessionId.isBlank()) {
+            _uiState.value = LoginUiState.Idle
+            return
+        }
+        resumeTwoFactor()
     }
 
     fun verifyTwoFactor(challengeId: String) {
@@ -172,7 +212,13 @@ class LoginViewModel(
         viewModelScope.launch {
             _uiState.value = LoginUiState.Loading
             try {
-                val response = verifyTwoFactorUseCase(challengeId, _twoFactorCodeField.value.trim())
+                val response = verifyTwoFactorUseCase(
+                    challengeId = challengeId,
+                    code = _twoFactorCodeField.value.trim(),
+                    sessionId = sessionId.takeIf { it.isNotBlank() },
+                    captchaId = current?.captchaId,
+                    captchaAnswer = _captchaAnswerField.value.trim().takeIf { it.isNotEmpty() },
+                )
                 handleVerifyResponse(response, current)
             } catch (e: Exception) {
                 _snackbarMessage.value = R.string.login_error
@@ -186,15 +232,20 @@ class LoginViewModel(
         captchaId = null
         _captchaAnswerField.value = ""
         _twoFactorCodeField.value = ""
+        sessionId = response.sessionId ?: sessionId
         val seconds = response.resendAvailableInSeconds ?: 60
         _uiState.value = LoginUiState.TwoFactorRequired(
             challengeId = response.challengeId.orEmpty(),
             channel = response.channel.orEmpty(),
             emailMasked = response.emailMasked.orEmpty(),
             resendAvailableInSeconds = seconds,
-            codeExpiresInSeconds = response.codeExpiresInSeconds ?: 300
+            codeExpiresInSeconds = response.codeExpiresInSeconds ?: 300,
+            sessionId = sessionId,
+            attemptsRemaining = response.attemptsRemaining ?: 5,
+            captchaRequired = response.captchaRequired,
         )
         startResendCountdown(seconds)
+        if (response.captchaRequired) refreshTwoFactorCaptcha()
     }
 
     private fun handleVerifyResponse(
@@ -203,22 +254,90 @@ class LoginViewModel(
     ) {
         when (response.error) {
             AuthError.OK -> onAuthenticated(response.userId)
-            AuthError.PASSWORD_CHANGE_REQUIRED -> _uiState.value =
-                LoginUiState.PasswordChangeRequired(token = response.passwordChangeToken.orEmpty())
-            AuthError.INVALID_CREDENTIALS -> {
-                _snackbarMessage.value = R.string.invalid_code
-                _uiState.value = current ?: LoginUiState.Idle
-            }
-            AuthError.CHALLENGE_EXPIRED -> {
-                _snackbarMessage.value = R.string.code_expired
-                stopResendCountdown()
-                _uiState.value = LoginUiState.Idle
-            }
-            else -> {
-                _snackbarMessage.value = response.error.toErrorMessageId()
-                _uiState.value = current ?: LoginUiState.Idle
-            }
+            AuthError.PASSWORD_CHANGE_REQUIRED -> showPasswordChangeRequired(response)
+            AuthError.INVALID_CREDENTIALS -> handleWrongCode(response, current)
+            AuthError.TWO_FACTOR_CAPTCHA_REQUIRED -> handleTwoFactorCaptcha(response, current)
+            AuthError.CODE_ALREADY_USED -> handleCodeAlreadyUsed(current)
+            AuthError.SOFT_LOCKED -> enterSoftLock(response, current)
+            AuthError.CHALLENGE_EXPIRED -> handleChallengeExpired()
+            else -> handleGenericAuthError(response, current)
         }
+    }
+
+    // ЛР7: ветки handleVerifyResponse вынесены в helpers (CC 14 -> 9).
+    private fun showPasswordChangeRequired(response: com.snowkey.viday.model.AuthResult) {
+        _uiState.value = LoginUiState.PasswordChangeRequired(token = response.passwordChangeToken.orEmpty())
+    }
+
+    private fun handleTwoFactorCaptcha(
+        response: com.snowkey.viday.model.AuthResult,
+        current: LoginUiState.TwoFactorRequired?,
+    ) {
+        _snackbarMessage.value = R.string.captcha_required
+        val state = current?.copy(
+            captchaRequired = true,
+            captchaId = response.captchaId,
+            captchaImageBase64 = response.imageBase64,
+            attemptsRemaining = response.attemptsRemaining ?: current.attemptsRemaining,
+        ) ?: returnToIdleWithMessage(R.string.captcha_required)
+        _uiState.value = state
+        if (response.imageBase64 == null) refreshTwoFactorCaptcha()
+    }
+
+    private fun handleCodeAlreadyUsed(current: LoginUiState.TwoFactorRequired?) {
+        _snackbarMessage.value = R.string.code_already_used
+        _uiState.value = current ?: LoginUiState.Idle
+    }
+
+    private fun handleChallengeExpired() {
+        _snackbarMessage.value = R.string.code_expired
+        // Не выкидываем пользователя на экран пароля: сначала пробуем
+        // возобновить сессию по сохранённому sessionId.
+        resumeTwoFactor()
+    }
+
+    private fun handleGenericAuthError(
+        response: com.snowkey.viday.model.AuthResult,
+        current: LoginUiState.TwoFactorRequired?,
+    ) {
+        _snackbarMessage.value = response.error.toErrorMessageId()
+        _uiState.value = current ?: LoginUiState.Idle
+    }
+
+    private fun returnToIdleWithMessage(message: Int): LoginUiState {
+        _snackbarMessage.value = message
+        return LoginUiState.Idle
+    }
+
+    private fun handleWrongCode(
+        response: com.snowkey.viday.model.AuthResult,
+        current: LoginUiState.TwoFactorRequired?,
+    ) {
+        _snackbarMessage.value = R.string.invalid_code
+        if (current == null) {
+            _uiState.value = LoginUiState.Idle
+            return
+        }
+        val needCaptcha = response.captchaRequired
+        _uiState.value = current.copy(
+            attemptsRemaining = response.attemptsRemaining ?: current.attemptsRemaining,
+            captchaRequired = needCaptcha,
+        )
+        if (needCaptcha) refreshTwoFactorCaptcha()
+    }
+
+    private fun enterSoftLock(
+        response: com.snowkey.viday.model.AuthResult,
+        current: LoginUiState.TwoFactorRequired?,
+    ) {
+        stopResendCountdown()
+        val seconds = response.retryAfterSeconds ?: 10
+        _uiState.value = LoginUiState.TwoFactorSoftLocked(
+            challengeId = response.challengeId ?: current?.challengeId.orEmpty(),
+            sessionId = response.sessionId ?: sessionId,
+            retryAfterSeconds = seconds,
+        )
+        startSoftLockCountdown(seconds)
     }
 
     fun resendTwoFactor(challengeId: String) {
@@ -226,7 +345,12 @@ class LoginViewModel(
         val current = _uiState.value as? LoginUiState.TwoFactorRequired
         viewModelScope.launch {
             try {
-                val response = resendTwoFactorUseCase(challengeId)
+                val response = resendTwoFactorUseCase(
+                    challengeId = challengeId,
+                    sessionId = sessionId.takeIf { it.isNotBlank() },
+                    captchaId = current?.captchaId,
+                    captchaAnswer = _captchaAnswerField.value.trim().takeIf { it.isNotEmpty() },
+                )
                 handleResendResponse(response, current)
             } catch (e: Exception) {
                 _snackbarMessage.value = R.string.network_error
@@ -257,16 +381,44 @@ class LoginViewModel(
         }
     }
 
-    suspend fun loginBackground(login: String, password: String): Long? {
-        Log.d("AUTH", "login background")
-        return try {
-            val response = loginUseCase(
-                username = login,
-                password = password
-            )
-            if (response.error == AuthError.OK) response.userId else null
-        } catch (e: Exception) {
-            null
+    /** Получаем картинку капчи, привязанную к текущей pre-auth сессии. */
+    fun refreshTwoFactorCaptcha() {
+        val useCase = getTwoFactorCaptchaUseCase ?: return
+        if (sessionId.isBlank()) return
+        viewModelScope.launch {
+            val result = useCase(_usernameField.value.trim(), sessionId)
+            val current = _uiState.value as? LoginUiState.TwoFactorRequired ?: return@launch
+            if (result.error == AuthError.OK && result.captchaId != null && result.imageBase64 != null) {
+                _uiState.value = current.copy(
+                    captchaRequired = true,
+                    captchaId = result.captchaId,
+                    captchaImageBase64 = result.imageBase64,
+                )
+            }
+        }
+    }
+
+    /** Возобновляем состояние 2FA без повторного ввода пароля. */
+    fun resumeTwoFactor() {
+        val useCase = resumeTwoFactorUseCase ?: return
+        if (sessionId.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val response = useCase(sessionId)
+                when (response.error) {
+                    AuthError.TWO_FACTOR_REQUIRED -> enterTwoFactor(response)
+                    AuthError.SOFT_LOCKED -> enterSoftLock(response, null)
+                    AuthError.CHALLENGE_EXPIRED -> {
+                        sessionId = ""
+                        _uiState.value = LoginUiState.Idle
+                    }
+                    else -> {
+                        _snackbarMessage.value = response.error.toErrorMessageId()
+                    }
+                }
+            } catch (e: Exception) {
+                _snackbarMessage.value = R.string.network_error
+            }
         }
     }
 
@@ -302,11 +454,14 @@ class LoginViewModel(
         val authData = AuthData(
             login = _usernameField.value.trim(),
             // Пароль не храним: при 2FA каждый вход всё равно требует код из письма.
-            password = ""
+            password = "",
+            sessionId = ""
         )
         viewModelScope.launch { prefsDataSource.setAuthData(authData) }
         stopResendCountdown()
+        stopSoftLockCountdown()
         captchaId = null
+        sessionId = ""
         _captchaAnswerField.value = ""
         _uiState.value = LoginUiState.Success(userId ?: 0L)
     }
@@ -316,39 +471,61 @@ class LoginViewModel(
         response: com.snowkey.viday.model.AuthResult,
         current: LoginUiState.TwoFactorRequired?,
     ) {
+        _snackbarMessage.value = R.string.code_resent
+        val seconds = response.resendAvailableInSeconds ?: 60
+        if (current != null) {
+            _uiState.value = current.copy(
+                resendAvailableInSeconds = seconds,
+                codeExpiresInSeconds = response.codeExpiresInSeconds
+                    ?: current.codeExpiresInSeconds,
+                sessionId = response.sessionId ?: current.sessionId,
+                captchaRequired = false,
+                captchaId = null,
+                captchaImageBase64 = null,
+                attemptsRemaining = response.attemptsRemaining ?: current.attemptsRemaining
+            )
+        }
+        startResendCountdown(seconds)
+    }
 
-                _snackbarMessage.value = R.string.code_resent
-                val seconds = response.resendAvailableInSeconds ?: 60
-                if (current != null) {
-                    _uiState.value = current.copy(
-                        resendAvailableInSeconds = seconds,
-                        codeExpiresInSeconds = response.codeExpiresInSeconds
-                            ?: current.codeExpiresInSeconds
-                    )
-                }
-                startResendCountdown(seconds)
-                }
-
-    // ЛР7: разбор ответа resend вынесен из resendTwoFactor (было CC 14).
+    // ЛР7: разбор ответа resend вынесен из resendTwoFactor (CC 14 -> 8).
     private fun handleResendResponse(
         response: com.snowkey.viday.model.AuthResult,
         current: LoginUiState.TwoFactorRequired?,
     ) {
         when (response.error) {
             AuthError.OK -> applyResendOk(response, current)
-            AuthError.RESEND_TOO_SOON -> {
-                _snackbarMessage.value = R.string.resend_too_soon
-                startResendCountdown(response.retryAfterSeconds ?: 60)
-            }
-            AuthError.EMAIL_DELIVERY_FAILED -> {
-                _snackbarMessage.value = R.string.email_delivery_error
-                _uiState.value = current ?: LoginUiState.Idle
-            }
-            else -> {
-                _snackbarMessage.value = response.error.toErrorMessageId()
-                _uiState.value = current ?: LoginUiState.Idle
-            }
+            AuthError.RESEND_TOO_SOON -> handleResendTooSoon(response)
+            AuthError.EMAIL_DELIVERY_FAILED -> handleEmailDeliveryFailed(current)
+            AuthError.TWO_FACTOR_CAPTCHA_REQUIRED -> handleResendCaptcha(response, current)
+            AuthError.SOFT_LOCKED -> enterSoftLock(response, current)
+            AuthError.CODE_ALREADY_USED -> handleCodeAlreadyUsed(current)
+            else -> handleGenericAuthError(response, current)
         }
+    }
+
+    private fun handleResendTooSoon(response: com.snowkey.viday.model.AuthResult) {
+        _snackbarMessage.value = R.string.resend_too_soon
+        startResendCountdown(response.retryAfterSeconds ?: 60)
+    }
+
+    private fun handleEmailDeliveryFailed(current: LoginUiState.TwoFactorRequired?) {
+        _snackbarMessage.value = R.string.email_delivery_error
+        _uiState.value = current ?: LoginUiState.Idle
+    }
+
+    private fun handleResendCaptcha(
+        response: com.snowkey.viday.model.AuthResult,
+        current: LoginUiState.TwoFactorRequired?,
+    ) {
+        _snackbarMessage.value = R.string.captcha_required
+        val state = current?.copy(
+            captchaRequired = true,
+            captchaId = response.captchaId,
+            captchaImageBase64 = response.imageBase64,
+        )
+        _uiState.value = state ?: LoginUiState.Idle
+        if (response.imageBase64 == null) refreshTwoFactorCaptcha()
     }
 
     private fun startResendCountdown(seconds: Int) {

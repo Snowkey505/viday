@@ -15,7 +15,11 @@ data class LoginResponse(
     val resendAvailableInSeconds: Int? = null,
     val codeExpiresInSeconds: Int? = null,
     val passwordChangeRequired: Boolean? = null,
-    val passwordChangeToken: String? = null
+    val passwordChangeToken: String? = null,
+    val sessionId: String? = null,
+    val attemptsRemaining: Int? = null,
+    val captchaRequired: Boolean = false,
+    val softLockUntil: String? = null
 )
 
 data class UserResponse(
@@ -37,7 +41,12 @@ data class TwoFactorChallengeResponse(
     val channel: String,
     val emailMasked: String,
     val resendAvailableInSeconds: Int? = null,
-    val codeExpiresInSeconds: Int? = null
+    val codeExpiresInSeconds: Int? = null,
+    val sessionId: String? = null,
+    val attemptsRemaining: Int? = null,
+    val captchaRequired: Boolean = false,
+    val softLockUntil: String? = null,
+    val captchaCycles: Int = 0
 )
 
 data class PasswordChangeRequiredResponse(
@@ -48,7 +57,38 @@ data class InvalidCredentialsResponse(
     val error: String? = null,
     val attemptsRemaining: Int = 0,
     val captchaRequired: Boolean = false,
-    val failedAttempts: Int? = null
+    val failedAttempts: Int? = null,
+    val canResend: Boolean = true,
+    val resendAvailableInSeconds: Int? = null,
+    val codeExpiresInSeconds: Int? = null,
+    val sessionId: String? = null
+)
+
+/** CAPTCHA для второго фактора приходит вместе с ошибкой verify/resend. */
+data class TwoFactorCaptchaResponse(
+    val error: String? = null,
+    val captchaRequired: Boolean = false,
+    val attemptsRemaining: Int = 0,
+    val failedAttempts: Int? = null,
+    val challengeId: String? = null,
+    val sessionId: String? = null,
+    val captchaId: String? = null,
+    val imageBase64: String? = null,
+    val expiresInSeconds: Long? = null,
+    val codeExpiresInSeconds: Int? = null
+)
+
+data class CodeAlreadyUsedResponse(
+    val error: String? = null,
+    val challengeId: String? = null,
+    val sessionId: String? = null
+)
+
+data class SoftLockedResponse(
+    val error: String? = null,
+    val challengeId: String? = null,
+    val sessionId: String? = null,
+    val retryAfterSeconds: Int? = null
 )
 
 data class AccountLockedResponse(
@@ -70,7 +110,8 @@ data class ResendTwoFactorResponse(
     val resendAvailableInSeconds: Int? = null,
     val codeExpiresInSeconds: Int? = null,
     val retryAfterSeconds: Int? = null,
-    val error: String? = null
+    val error: String? = null,
+    val sessionId: String? = null
 )
 
 data class MessageResponse(

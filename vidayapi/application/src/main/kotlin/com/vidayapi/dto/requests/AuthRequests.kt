@@ -3,6 +3,9 @@ package com.vidayapi.dto.requests
 data class VerifyTwoFactorRequest(
     val challengeId: String,
     val code: String,
+    val sessionId: String? = null,
+    val captchaId: String? = null,
+    val captchaAnswer: String? = null,
 )
 
 data class PasswordChangeRequest(

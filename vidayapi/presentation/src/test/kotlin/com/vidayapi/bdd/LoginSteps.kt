@@ -89,6 +89,27 @@ class LoginSteps {
         val challengeId = response.body.get("challengeId")?.stringValue()
         assertThat(challengeId).isNotBlank()
         context.challengeId = challengeId
+        context.sessionId = response.body.get("sessionId")?.stringValue().also {
+            assertThat(it).isNotBlank()
+        }
+    }
+
+    @When("пользователь входит второй раз параллельно")
+    fun secondParallelLogin() {
+        // Новый вход без sessionId = другая pre-auth сессия. Старый challenge
+        // обязан остаться живым: инвалидация теперь только внутри сессии.
+        val user = context.requireUser()
+        val previousChallenge = context.challengeId
+        val previousSession = context.sessionId
+        val body = mapOf("username" to user.username, "password" to context.currentPassword)
+        context.lastResponse = http.post("/api/auth/login", body)
+        twoFactorRequired()
+        context.challengeId2 = context.challengeId
+        context.sessionId2 = context.sessionId
+        assertThat(context.challengeId2).isNotEqualTo(previousChallenge)
+        assertThat(context.sessionId2).isNotEqualTo(previousSession)
+        context.challengeId = previousChallenge
+        context.sessionId = previousSession
     }
 
     @Then("сервер отправляет код на замаскированный email")

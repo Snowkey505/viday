@@ -49,6 +49,9 @@ class SignUpViewModel(
 
     private var resendJob: Job? = null
 
+    /** Непрозрачный токен pre-auth сессии 2FA; пароль не хранится. */
+    private var sessionId: String = ""
+
     fun updateUsername(username: String) {
         _usernameField.value = username
     }
@@ -86,6 +89,7 @@ class SignUpViewModel(
                     AuthError.OK -> onAuthenticated(response.userId)
                     AuthError.TWO_FACTOR_REQUIRED -> {
                         _twoFactorCodeField.value = ""
+                        sessionId = response.sessionId ?: ""
                         _uiState.value = SignUpUiState.TwoFactorRequired(
                             challengeId = response.challengeId.orEmpty(),
                             emailMasked = response.emailMasked.orEmpty(),
@@ -114,25 +118,12 @@ class SignUpViewModel(
         viewModelScope.launch {
             _uiState.value = SignUpUiState.Loading
             try {
-                val response = verifyTwoFactorUseCase(challengeId, _twoFactorCodeField.value.trim())
-                when (response.error) {
-                    AuthError.OK -> onAuthenticated(response.userId)
-                    AuthError.INVALID_CREDENTIALS -> {
-                        _snackbarMessage.value = R.string.invalid_code
-                        _uiState.value = current ?: SignUpUiState.Idle
-                    }
-
-                    AuthError.CHALLENGE_EXPIRED -> {
-                        _snackbarMessage.value = R.string.code_expired
-                        stopResendCountdown()
-                        _uiState.value = SignUpUiState.Idle
-                    }
-
-                    else -> {
-                        _snackbarMessage.value = response.error.toErrorMessageId()
-                        _uiState.value = current ?: SignUpUiState.Idle
-                    }
-                }
+                val response = verifyTwoFactorUseCase(
+                    challengeId = challengeId,
+                    code = _twoFactorCodeField.value.trim(),
+                    sessionId = sessionId.takeIf { it.isNotBlank() }
+                )
+                handleVerifyResponse(response, current)
             } catch (e: Exception) {
                 _snackbarMessage.value = R.string.sign_up_error
                 _uiState.value = current ?: SignUpUiState.Idle
@@ -140,12 +131,58 @@ class SignUpViewModel(
         }
     }
 
+    // ЛР7: разбор ответа verify вынесен из verifyTwoFactor (CC 13 -> 6).
+    private fun handleVerifyResponse(
+        response: com.snowkey.viday.model.AuthResult,
+        current: SignUpUiState.TwoFactorRequired?,
+    ) {
+        when (response.error) {
+            AuthError.OK -> onAuthenticated(response.userId)
+            AuthError.INVALID_CREDENTIALS -> handleInvalidCode(response, current)
+            AuthError.CHALLENGE_EXPIRED -> handleChallengeExpired(current)
+            AuthError.CODE_ALREADY_USED -> handleCodeAlreadyUsed(current)
+            else -> handleGenericError(response, current)
+        }
+    }
+
+    private fun handleInvalidCode(
+        response: com.snowkey.viday.model.AuthResult,
+        current: SignUpUiState.TwoFactorRequired?,
+    ) {
+        _snackbarMessage.value = R.string.invalid_code
+        if (response.sessionId != null) sessionId = response.sessionId ?: ""
+        _uiState.value = current ?: SignUpUiState.Idle
+    }
+
+    private fun handleChallengeExpired(current: SignUpUiState.TwoFactorRequired?) {
+        _snackbarMessage.value = R.string.code_expired
+        stopResendCountdown()
+        sessionId = ""
+        _uiState.value = SignUpUiState.Idle
+    }
+
+    private fun handleCodeAlreadyUsed(current: SignUpUiState.TwoFactorRequired?) {
+        _snackbarMessage.value = R.string.code_already_used
+        _uiState.value = current ?: SignUpUiState.Idle
+    }
+
+    private fun handleGenericError(
+        response: com.snowkey.viday.model.AuthResult,
+        current: SignUpUiState.TwoFactorRequired?,
+    ) {
+        _snackbarMessage.value = response.error.toErrorMessageId()
+        _uiState.value = current ?: SignUpUiState.Idle
+    }
+
     fun resendTwoFactor(challengeId: String) {
         if (_resendSeconds.value > 0) return
         val current = _uiState.value as? SignUpUiState.TwoFactorRequired
         viewModelScope.launch {
             try {
-                val response = resendTwoFactorUseCase(challengeId)
+                val response = resendTwoFactorUseCase(
+                    challengeId = challengeId,
+                    sessionId = sessionId.takeIf { it.isNotBlank() }
+                )
                 handleResendResponse(response, current)
             } catch (e: Exception) {
                 _snackbarMessage.value = R.string.network_error
@@ -159,11 +196,14 @@ class SignUpViewModel(
             prefsDataSource.setAuthData(
                 AuthData(
                     login = _usernameField.value.trim(),
-                    password = ""
+                    // Пароль не храним: при 2FA каждый вход всё равно требует код.
+                    password = "",
+                    sessionId = ""
                 )
             )
         }
         stopResendCountdown()
+        sessionId = ""
         _uiState.value = SignUpUiState.Success(userId ?: 0L)
     }
 

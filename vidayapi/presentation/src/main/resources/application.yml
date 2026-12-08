@@ -25,6 +25,12 @@ viday:
     # Повторная отправка кода 2FA: не чаще одного раза в минуту.
     two-factor-resend-cooldown-seconds: ${VIDAY_AUTH_TWO_FACTOR_RESEND_COOLDOWN_SECONDS:60}
     two-factor-max-resends: ${VIDAY_AUTH_TWO_FACTOR_MAX_RESENDS:5}
+    # 2FA устойчивость: капча после 3 неверных кодов, мягкая пауза после
+    # двух циклов капчи, короткоживущая pre-auth сессия.
+    two-factor-captcha-after-attempts: ${VIDAY_AUTH_TWO_FACTOR_CAPTCHA_AFTER_ATTEMPTS:3}
+    two-factor-max-captcha-cycles: ${VIDAY_AUTH_TWO_FACTOR_MAX_CAPTCHA_CYCLES:2}
+    two-factor-soft-lock-seconds: ${VIDAY_AUTH_TWO_FACTOR_SOFT_LOCK_SECONDS:600}
+    preauth-session-ttl-minutes: ${VIDAY_AUTH_PREAUTH_SESSION_TTL_MINUTES:10}
     password-change-token-ttl-minutes: ${VIDAY_AUTH_PASSWORD_CHANGE_TTL_MINUTES:10}
     email:
       # outbox — письма в таблицу auth_email_outbox (тесты/CI);

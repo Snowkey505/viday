@@ -1,5 +1,7 @@
 package com.vidayapi.dto.responses
 
+import java.time.OffsetDateTime
+
 /** Второй фактор включён: JWT ещё не выдан, нужен код из письма. */
 data class TwoFactorChallengeResponse(
     val twoFactorRequired: Boolean = true,
@@ -10,6 +12,11 @@ data class TwoFactorChallengeResponse(
     val resendAvailableInSeconds: Int = 60,
     /** Сколько секунд действует текущий код. */
     val codeExpiresInSeconds: Int = 300,
+    val sessionId: String = "",
+    val attemptsRemaining: Int = 5,
+    val captchaRequired: Boolean = false,
+    val softLockUntil: OffsetDateTime? = null,
+    val captchaCycles: Int = 0,
 )
 
 /** Пароль просрочен: выдан ограниченный токен только для смены пароля. */
@@ -18,20 +25,47 @@ data class PasswordChangeRequiredResponse(
     val passwordChangeToken: String,
 )
 
-/** Ответ на неверный пароль: сколько попыток осталось до блокировки. */
+/** Ответ на неверный пароль или неверный код: сколько попыток осталось. */
 data class InvalidCredentialsResponse(
     val error: String = "Invalid credentials",
     val attemptsRemaining: Int,
-    /** true — следующий ввод пароля принимается только вместе с CAPTCHA. */
+    /** true — следующий ввод принимается только вместе с CAPTCHA. */
     val captchaRequired: Boolean = false,
+    val canResend: Boolean = true,
+    val resendAvailableInSeconds: Int = 0,
+    val codeExpiresInSeconds: Int = 300,
+    val challengeId: String? = null,
+    val sessionId: String? = null,
 )
 
-/** После 3 неверных паролей нужна CAPTCHA. */
+/** После 3 неверных паролей/кодов нужна CAPTCHA. */
 data class CaptchaRequiredResponse(
     val error: String = "Captcha required",
     val captchaRequired: Boolean = true,
     val attemptsRemaining: Int,
-    val failedAttempts: Int,
+    val failedAttempts: Int = 0,
+    val challengeId: String? = null,
+    val sessionId: String? = null,
+    val captchaId: String? = null,
+    val imageBase64: String? = null,
+    val expiresInSeconds: Long = 0,
+    val codeExpiresInSeconds: Int = 300,
+)
+
+/** Код уже использован: повторить нельзя, нужно запросить новый. */
+data class CodeAlreadyUsedResponse(
+    val error: String = "Code already used",
+    val challengeId: String,
+    val sessionId: String,
+    val canResend: Boolean = true,
+)
+
+/** Мягкая пауза сессии после перебора. Аккаунт не заблокирован. */
+data class SoftLockedResponse(
+    val error: String = "Too many code attempts",
+    val challengeId: String,
+    val sessionId: String,
+    val retryAfterSeconds: Int,
 )
 
 /** Одноразовая картинка CAPTCHA. */
@@ -48,6 +82,7 @@ data class ResendTwoFactorResponse(
     val emailMasked: String,
     val resendAvailableInSeconds: Int,
     val codeExpiresInSeconds: Int,
+    val sessionId: String = "",
 )
 
 /** Повторная отправка запрошена слишком рано. */

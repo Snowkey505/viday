@@ -12,7 +12,19 @@ sealed class LoginUiState {
         val channel: String,
         val emailMasked: String,
         val resendAvailableInSeconds: Int = 60,
-        val codeExpiresInSeconds: Int = 300
+        val codeExpiresInSeconds: Int = 300,
+        val sessionId: String = "",
+        val attemptsRemaining: Int = 5,
+        val captchaRequired: Boolean = false,
+        val captchaId: String? = null,
+        val captchaImageBase64: String? = null,
+    ) : LoginUiState()
+
+    /** Мягкая пауза после перебора кодов: аккаунт не заблокирован. */
+    data class TwoFactorSoftLocked(
+        val challengeId: String,
+        val sessionId: String,
+        val retryAfterSeconds: Int,
     ) : LoginUiState()
 
     /**

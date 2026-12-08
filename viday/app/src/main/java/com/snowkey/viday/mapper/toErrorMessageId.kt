@@ -22,6 +22,9 @@ private val AUTH_ERROR_MESSAGES = mapOf(
     AuthError.TWO_FACTOR_REQUIRED to R.string.unknown_error,
     AuthError.PASSWORD_CHANGE_REQUIRED to R.string.unknown_error,
     AuthError.ACCOUNT_LOCKED to R.string.unknown_error,
+    AuthError.CODE_ALREADY_USED to R.string.code_already_used,
+    AuthError.SOFT_LOCKED to R.string.soft_locked,
+    AuthError.TWO_FACTOR_CAPTCHA_REQUIRED to R.string.two_factor_captcha_hint,
 )
 
 fun AuthError.toErrorMessageId(): Int = AUTH_ERROR_MESSAGES[this] ?: R.string.unknown_error

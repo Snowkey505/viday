@@ -1,6 +1,7 @@
 package com.vidayapi.service
 
 import com.vidayapi.model.AuthCaptcha
+import com.vidayapi.model.CaptchaPurpose
 import com.vidayapi.model.Error
 import com.vidayapi.model.Result
 import com.vidayapi.model.left
@@ -42,15 +43,35 @@ class CaptchaService(
 ) {
     private val random = SecureRandom()
 
-    fun createCaptcha(username: String): Result<CaptchaCreation> {
+    fun createCaptcha(username: String): Result<CaptchaCreation> =
+        createCaptchaInternal(username, CaptchaPurpose.LOGIN_PASSWORD, null)
+
+    /** CAPTCHA для второго фактора, жёстко привязанная к pre-auth сессии. */
+    fun createTwoFactorCaptcha(username: String, sessionHash: String): Result<CaptchaCreation> =
+        createCaptchaInternal(username, CaptchaPurpose.LOGIN_2FA, sessionHash)
+
+    private fun createCaptchaInternal(
+        username: String,
+        purpose: CaptchaPurpose,
+        sessionHash: String?,
+    ): Result<CaptchaCreation> {
         val normalized = normalizeUsername(username)
         if (normalized.isEmpty()) {
             return Error.ValidationFailed("Username is required for captcha").left()
         }
 
         val now = OffsetDateTime.now()
-        val invalidated = authRepository.invalidateActiveCaptchas(normalized, now)
-        if (invalidated.isFailure) return Error.StorageFailure.left()
+        if (sessionHash != null) {
+            val invalidated = authRepository.invalidateActiveCaptchasForSession(
+                sessionHash,
+                CaptchaPurpose.LOGIN_2FA,
+                now,
+            )
+            if (invalidated.isFailure) return Error.StorageFailure.left()
+        } else {
+            val invalidated = authRepository.invalidateActiveCaptchas(normalized, now)
+            if (invalidated.isFailure) return Error.StorageFailure.left()
+        }
 
         val answer = generateAnswer()
         val captcha = AuthCaptcha(
@@ -60,6 +81,8 @@ class CaptchaService(
             attempts = 0,
             maxAttempts = maxAttempts,
             expiresAt = now.plusSeconds(ttlSeconds),
+            purpose = purpose,
+            sessionHash = sessionHash,
         )
         val saved = authRepository.createCaptcha(captcha)
         if (saved.isFailure) return Error.StorageFailure.left()
@@ -73,7 +96,24 @@ class CaptchaService(
         ).right()
     }
 
-    fun verify(username: String, captchaId: String?, answer: String?): Result<CaptchaVerification> {
+    fun verify(username: String, captchaId: String?, answer: String?): Result<CaptchaVerification> =
+        verifyInternal(username, null, CaptchaPurpose.LOGIN_PASSWORD, captchaId, answer)
+
+    fun verifyTwoFactorCaptcha(
+        username: String,
+        sessionHash: String,
+        captchaId: String?,
+        answer: String?,
+    ): Result<CaptchaVerification> =
+        verifyInternal(username, sessionHash, CaptchaPurpose.LOGIN_2FA, captchaId, answer)
+
+    private fun verifyInternal(
+        username: String,
+        sessionHash: String?,
+        purpose: CaptchaPurpose,
+        captchaId: String?,
+        answer: String?,
+    ): Result<CaptchaVerification> {
         val normalized = normalizeUsername(username)
         val id = parseCaptchaId(captchaId) ?: return CaptchaVerification.Expired.right()
         val submitted = normalizeAnswer(answer) ?: return CaptchaVerification.Invalid(0).right()
@@ -82,7 +122,9 @@ class CaptchaService(
         val found = authRepository.findCaptcha(id)
         if (found.isFailure) return Error.StorageFailure.left()
         val captcha = found.getOrNull() ?: return CaptchaVerification.Expired.right()
-        if (!isUsable(captcha, normalized, now)) return CaptchaVerification.Expired.right()
+        if (!isUsable(captcha, normalized, purpose, sessionHash, now)) {
+            return CaptchaVerification.Expired.right()
+        }
 
         if (!passwordEncoder.matches(submitted, captcha.answerHash)) {
             return wrongAnswer(id, captcha, now)
@@ -101,8 +143,16 @@ class CaptchaService(
     private fun normalizeAnswer(answer: String?): String? =
         answer?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
 
-    private fun isUsable(captcha: AuthCaptcha, normalized: String, now: OffsetDateTime): Boolean =
+    private fun isUsable(
+        captcha: AuthCaptcha,
+        normalized: String,
+        purpose: CaptchaPurpose,
+        sessionHash: String?,
+        now: OffsetDateTime,
+    ): Boolean =
         captcha.usernameNormalized == normalized &&
+            captcha.purpose == purpose &&
+            captcha.sessionHash == sessionHash &&
             captcha.consumedAt == null &&
             captcha.expiresAt.isAfter(now) &&
             captcha.attempts < captcha.maxAttempts

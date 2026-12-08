@@ -23,8 +23,19 @@ class ScenarioContext {
 
     var lastResponse: BddHttpClient.ApiResponse? = null
     var challengeId: String? = null
+    var sessionId: String? = null
+    /** Второй параллельный вход: другой challenge/сессия, другой код. */
+    var challengeId2: String? = null
+    var sessionId2: String? = null
     var passwordChangeToken: String? = null
     var accessToken: String? = null
+
+    /** CAPTCHA второго фактора, подготовленная тестовой обвязкой. */
+    var twoFactorCaptchaId: String? = null
+    var twoFactorCaptchaAnswer: String? = null
+
+    /** Последний введённый код — для проверки повторного использования. */
+    var lastCode: String? = null
 
     /** CAPTCHA, подготовленная тестовой обвязкой для следующего входа. */
     var captchaId: String? = null
@@ -37,10 +48,16 @@ class ScenarioContext {
         previousPassword = null
         lastResponse = null
         challengeId = null
+        sessionId = null
+        challengeId2 = null
+        sessionId2 = null
         passwordChangeToken = null
         accessToken = null
         captchaId = null
         captchaAnswer = null
+        twoFactorCaptchaId = null
+        twoFactorCaptchaAnswer = null
+        lastCode = null
     }
 
     fun requireUser(): TechnicalUser =

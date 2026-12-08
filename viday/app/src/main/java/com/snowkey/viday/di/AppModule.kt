@@ -46,8 +46,9 @@ val appModule = module {
             verifyTwoFactorUseCase = get(),
             resendTwoFactorUseCase = get(),
             getCaptchaUseCase = get(),
+            getTwoFactorCaptchaUseCase = get(),
+            resumeTwoFactorUseCase = get(),
             changePasswordUseCase = get(),
-            passwordRecoveryUseCase = get(),
             prefsDataSource = get()
         )
     }

@@ -11,11 +11,12 @@ class LoginUseCase(
         username: String,
         password: String,
         captchaId: String? = null,
-        captchaAnswer: String? = null
+        captchaAnswer: String? = null,
+        sessionId: String? = null
     ): AuthResult {
         if (username.isBlank() || password.isBlank()) {
             return AuthResult(error = AuthError.INVALID_CREDENTIALS)
         }
-        return authRepository.login(username, password, captchaId, captchaAnswer)
+        return authRepository.login(username, password, captchaId, captchaAnswer, sessionId)
     }
 }

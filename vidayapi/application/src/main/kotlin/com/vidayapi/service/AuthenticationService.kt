@@ -4,7 +4,9 @@ import com.vidayapi.model.AccountLockState
 import com.vidayapi.model.AuthAccount
 import com.vidayapi.model.AuthChallenge
 import com.vidayapi.model.AuthChallengePurpose
+import com.vidayapi.model.CaptchaPurpose
 import com.vidayapi.model.Error
+import com.vidayapi.model.PreAuthSession
 import com.vidayapi.model.Result
 import com.vidayapi.model.User
 import com.vidayapi.model.flatMap
@@ -19,9 +21,14 @@ import com.vidayapi.port.VerificationEmail
 import com.vidayapi.usecase.RegisterUserUseCase
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.UUID
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * Аутентификация ЛР5:
@@ -46,6 +53,7 @@ class AuthenticationService(
     private val passwordEncoder: PasswordEncoder,
     private val captchaService: CaptchaService,
     private val oneTimeCodeService: OneTimeCodeService,
+    private val jwtSecretProvider: JwtSecretProvider,
     @Value("\${viday.auth.max-login-attempts:5}") private val maxLoginAttempts: Int,
     @Value("\${viday.auth.captcha-after-attempts:3}") private val captchaAfterAttempts: Int,
     @Value("\${viday.auth.lock-duration-minutes:15}") private val lockDurationMinutes: Long,
@@ -55,6 +63,10 @@ class AuthenticationService(
     @Value("\${viday.auth.two-factor-resend-cooldown-seconds:60}")
     private val resendCooldownSeconds: Long,
     @Value("\${viday.auth.two-factor-max-resends:5}") private val maxResends: Int,
+    @Value("\${viday.auth.two-factor-captcha-after-attempts:3}") private val codeCaptchaAfterAttempts: Int,
+    @Value("\${viday.auth.two-factor-max-captcha-cycles:2}") private val maxCaptchaCycles: Int,
+    @Value("\${viday.auth.two-factor-soft-lock-seconds:600}") private val softLockSeconds: Long,
+    @Value("\${viday.auth.preauth-session-ttl-minutes:10}") private val sessionTtlMinutes: Long,
 ) {
 
     /**
@@ -111,12 +123,13 @@ class AuthenticationService(
         password: String,
         captchaId: String? = null,
         captchaAnswer: String? = null,
+        sessionId: String? = null,
     ): Result<LoginOutcome> {
         val now = OffsetDateTime.now()
         val accountResult = authRepository.findAccountByUsername(username)
         if (accountResult.isFailure) return Error.StorageFailure.left()
         val account = accountResult.getOrNull() ?: return legacyLogin(username, password)
-        return authenticate(account, password, captchaId, captchaAnswer, now)
+        return authenticate(account, password, captchaId, captchaAnswer, sessionId, now)
     }
 
     private fun legacyLogin(username: String, password: String): Result<LoginOutcome> {
@@ -138,6 +151,7 @@ class AuthenticationService(
         password: String,
         captchaId: String?,
         captchaAnswer: String?,
+        sessionId: String?,
         now: OffsetDateTime,
     ): Result<LoginOutcome> {
         val attemptsResult = currentAttempts(account, now)
@@ -159,11 +173,83 @@ class AuthenticationService(
         val reset = authRepository.resetLoginAttempts(account.userId)
         if (reset.isFailure) return Error.StorageFailure.left()
 
-        twoFactorGate(account, now).eitherFold(
-            ifLeft = { return Result.failure(it) },
-            ifRight = { outcome -> if (outcome != null) return outcome.right() },
+        if (!account.twoFactorEnabled || account.email.isBlank()) {
+            return afterPassword(account, now).right()
+        }
+        return twoFactorEntry(account, sessionId, now)
+    }
+
+    /**
+     * Пароль уже верен. Находим/создаём pre-auth сессию и возвращаем состояние
+     * второго фактора. Повторный вход с тем же sessionId не шлёт второе письмо
+     * и не убивает чужой код: Challenge ищется только внутри этой сессии.
+     */
+    private fun twoFactorEntry(
+        account: AuthAccount,
+        sessionId: String?,
+        now: OffsetDateTime,
+    ): Result<LoginOutcome> {
+        val rawSession = sessionId?.takeIf { it.isNotBlank() }?.let { findOrCreateSession(account, it, now) }
+            ?: newSession(account, now)
+        if (rawSession.isFailure) return Result.failure(rawSession.exceptionOrNull() ?: Error.StorageFailure)
+        val session = rawSession.getOrNull() ?: return Error.StorageFailure.left()
+        val sessionHash = session.session.sessionHash
+        val rawToken = session.rawToken
+
+        val challenge = resolveChallengeForSession(account, sessionHash, now)
+            ?: return Error.StorageFailure.left()
+        return twoFactorOutcome(account, challenge, rawToken, now).right()
+    }
+
+    // ЛР7: выбор/создание challenge вынесен из twoFactorEntry (CC 10 -> 8).
+    // Мягко заблокированный/просроченный код заменяется новым, но в той же сессии.
+    private fun resolveChallengeForSession(
+        account: AuthAccount,
+        sessionHash: String,
+        now: OffsetDateTime,
+    ): AuthChallenge? {
+        val found = authRepository.findActiveChallengeBySession(
+            sessionHash,
+            AuthChallengePurpose.LOGIN_2FA,
+            now,
         )
-        return afterPassword(account, now).right()
+        if (found.isFailure) return null
+        val existing = found.getOrNull()
+        val reusable = existing?.takeIf {
+            it.softLockUntil == null || !it.softLockUntil!!.isAfter(now)
+        }
+        return reusable ?: createChallenge(account, AuthChallengePurpose.LOGIN_2FA, now, sessionHash)
+            .getOrNull()
+    }
+
+    private data class SessionWithToken(val session: PreAuthSession, val rawToken: String)
+
+    private fun newSession(account: AuthAccount, now: OffsetDateTime): Result<SessionWithToken> {
+        val rawToken = UUID.randomUUID().toString() + UUID.randomUUID().toString()
+        val session = PreAuthSession(
+            sessionHash = hashSession(rawToken),
+            userId = account.userId,
+            createdAt = now,
+            expiresAt = now.plusMinutes(sessionTtlMinutes),
+        )
+        val saved = authRepository.createSession(session)
+        if (saved.isFailure) return Result.failure(saved.exceptionOrNull() ?: Error.StorageFailure)
+        return SessionWithToken(session, rawToken).right()
+    }
+
+    private fun findOrCreateSession(
+        account: AuthAccount,
+        rawToken: String,
+        now: OffsetDateTime,
+    ): Result<SessionWithToken> {
+        val found = authRepository.findActiveSession(account.userId, hashSession(rawToken), now)
+        if (found.isFailure) return Result.failure(found.exceptionOrNull() ?: Error.StorageFailure)
+        val existing = found.getOrNull()
+        return if (existing != null) {
+            SessionWithToken(existing, rawToken).right()
+        } else {
+            newSession(account, now)
+        }
     }
 
     // ЛР7: каждая стадия входа — отдельный helper. Исходная функция имела
@@ -217,21 +303,33 @@ class AuthenticationService(
         return failedPasswordOutcome(state).right()
     }
 
-    private fun twoFactorGate(account: AuthAccount, now: OffsetDateTime): Result<LoginOutcome?> {
-        if (!account.twoFactorEnabled || account.email.isBlank()) return null.right()
-        val challengeResult = createChallenge(account, AuthChallengePurpose.LOGIN_2FA, now)
-        if (challengeResult.isFailure) {
-            return Result.failure(challengeResult.exceptionOrNull() ?: Error.StorageFailure)
-        }
-        val challenge = challengeResult.getOrNull() ?: return Error.StorageFailure.left()
-        return LoginOutcome.TwoFactorRequired(
+    private fun twoFactorOutcome(
+        account: AuthAccount,
+        challenge: AuthChallenge,
+        rawSession: String,
+        now: OffsetDateTime,
+    ): LoginOutcome.TwoFactorRequired =
+        LoginOutcome.TwoFactorRequired(
             challengeId = challenge.id.toString(),
             channel = "EMAIL",
             emailMasked = maskEmail(account.email),
-            resendAvailableInSeconds = resendCooldownSeconds.toInt(),
-            codeExpiresInSeconds = (codeTtlMinutes * 60).toInt(),
-        ).right()
+            resendAvailableInSeconds = cooldownRemaining(challenge, now),
+            codeExpiresInSeconds = secondsUntil(challenge.expiresAt, now),
+            sessionId = rawSession,
+            attemptsRemaining = (challenge.maxAttempts - challenge.attempts).coerceAtLeast(0),
+            captchaRequired = challenge.captchaRequired,
+            softLockUntil = challenge.softLockUntil,
+            captchaCycles = challenge.captchaCycles,
+        )
+
+    private fun cooldownRemaining(challenge: AuthChallenge, now: OffsetDateTime): Int {
+        val availableAt = challenge.lastSentAt.plusSeconds(resendCooldownSeconds)
+        if (!now.isBefore(availableAt)) return 0
+        return ((Duration.between(now, availableAt).toMillis() + 999) / 1000).toInt().coerceAtLeast(1)
     }
+
+    private fun secondsUntil(until: OffsetDateTime, now: OffsetDateTime): Int =
+        Duration.between(now, until).toSeconds().coerceAtLeast(0).toInt()
 
     private fun failedPasswordOutcome(state: AccountLockState): LoginOutcome =
         if (state.isLocked) {
@@ -243,71 +341,196 @@ class AuthenticationService(
             )
         }
 
-    fun verifyTwoFactor(challengeId: String, code: String): Result<TwoFactorOutcome> {
+    /**
+     * Проверка кода. Вся операция идёт в одной транзакции под блокировкой строки
+     * challenge: два параллельных запроса с одним кодом не могут выдать два JWT.
+     * Неверный код НЕ трогает user_auth и НЕ убивает challenge.
+     */
+    @Transactional
+    fun verifyTwoFactor(
+        challengeId: String,
+        code: String,
+        sessionId: String? = null,
+        captchaId: String? = null,
+        captchaAnswer: String? = null,
+    ): Result<TwoFactorOutcome> {
         val id = parseChallengeId(challengeId)
             ?: return TwoFactorOutcome.ChallengeExpired("Invalid challenge id").right()
+        val rawSession = sessionId?.takeIf { it.isNotBlank() }
+            ?: return TwoFactorOutcome.ChallengeExpired("Session is required").right()
+        val sessionHash = hashSession(rawSession)
         val now = OffsetDateTime.now()
-        val challengeResult = activeTwoFactorChallenge(id, now)
-        if (challengeResult.isFailure) {
-            return Result.failure(challengeResult.exceptionOrNull() ?: Error.StorageFailure)
-        }
-        val challenge = challengeResult.getOrNull()
+
+        val locked = authRepository.lockChallengeForUpdate(id)
+        if (locked.isFailure) return Error.StorageFailure.left()
+        val challenge = locked.getOrNull()
             ?: return TwoFactorOutcome.ChallengeExpired("Challenge is expired or already used").right()
-        if (challenge.attempts >= challenge.maxAttempts) {
-            return TwoFactorOutcome.ChallengeExpired("Too many code attempts").right()
+
+        preVerifyChecks(challenge, sessionHash, rawSession, now)?.let { return it }
+
+        val active = when (val captchaResult = captchaGate(challenge, rawSession, captchaId, captchaAnswer, now)) {
+            is CaptchaGate.Fail -> return captchaResult.outcome
+            is CaptchaGate.Passed -> captchaResult.challenge
         }
-        return completeTwoFactor(id, challenge, code, now)
+        return completeTwoFactor(active, rawSession, code, now)
+    }
+
+    // ЛР7: пре-проверки challenge вынесены из verifyTwoFactor (CC 13 -> 8).
+    // Возвращает early-return outcome или null, если можно продолжать.
+    private fun preVerifyChecks(
+        challenge: AuthChallenge,
+        sessionHash: String,
+        rawSession: String,
+        now: OffsetDateTime,
+    ): Result<TwoFactorOutcome>? {
+        if (challenge.consumedAt != null && challenge.purpose == AuthChallengePurpose.LOGIN_2FA &&
+            challenge.sessionHash == sessionHash
+        ) {
+            return TwoFactorOutcome.CodeAlreadyUsed(challenge.id.toString(), rawSession).right()
+        }
+        if (!isUsableChallenge(challenge, sessionHash, now)) {
+            return TwoFactorOutcome.ChallengeExpired("Challenge is expired or already used").right()
+        }
+        val softUntil = challenge.softLockUntil
+        if (softUntil != null && softUntil.isAfter(now)) {
+            return TwoFactorOutcome.SoftLocked(
+                challenge.id.toString(),
+                rawSession,
+                secondsUntil(softUntil, now),
+            ).right()
+        }
+        return null
+    }
+
+    private fun isUsableChallenge(
+        challenge: AuthChallenge,
+        sessionHash: String,
+        now: OffsetDateTime,
+    ): Boolean =
+        challenge.purpose == AuthChallengePurpose.LOGIN_2FA &&
+            challenge.consumedAt == null &&
+            challenge.expiresAt.isAfter(now) &&
+            challenge.sessionHash == sessionHash
+
+    private sealed interface CaptchaGate {
+        data class Passed(val challenge: AuthChallenge) : CaptchaGate
+        data class Fail(val outcome: Result<TwoFactorOutcome>) : CaptchaGate
+    }
+
+    private fun captchaGate(
+        challenge: AuthChallenge,
+        rawSession: String,
+        captchaId: String?,
+        captchaAnswer: String?,
+        now: OffsetDateTime,
+    ): CaptchaGate {
+        if (!challenge.captchaRequired) return CaptchaGate.Passed(challenge)
+        val account = accountFor(challenge.userId)
+            ?: return CaptchaGate.Fail(Error.NotFound.left())
+        val sessionHash = hashSession(rawSession)
+        val verification = captchaService.verifyTwoFactorCaptcha(
+            account.username,
+            sessionHash,
+            captchaId,
+            captchaAnswer,
+        ).getOrNull()
+        if (verification !is CaptchaVerification.Valid) {
+            return CaptchaGate.Fail(captchaRequiredOutcome(account.username, sessionHash, challenge, rawSession, now))
+        }
+
+        val cycles = challenge.captchaCycles + 1
+        val lockUntil = if (cycles >= maxCaptchaCycles) now.plusSeconds(softLockSeconds) else null
+        val updated = authRepository.registerCaptchaCycle(challenge.id, cycles, lockUntil)
+        if (updated.isFailure) return CaptchaGate.Fail(Error.StorageFailure.left())
+        if (lockUntil != null) {
+            return CaptchaGate.Fail(
+                TwoFactorOutcome.SoftLocked(
+                    challenge.id.toString(),
+                    rawSession,
+                    softLockSeconds.toInt(),
+                ).right(),
+            )
+        }
+        return CaptchaGate.Passed(
+            challenge.copy(attempts = 0, captchaRequired = false, captchaCycles = cycles),
+        )
+    }
+
+    private fun captchaRequiredOutcome(
+        username: String,
+        sessionHash: String,
+        challenge: AuthChallenge,
+        rawSession: String,
+        now: OffsetDateTime,
+    ): Result<TwoFactorOutcome> {
+        val creation = captchaService.createTwoFactorCaptcha(username, sessionHash)
+        if (creation.isFailure) return Result.failure(creation.exceptionOrNull() ?: Error.StorageFailure)
+        val captcha = creation.getOrNull() ?: return Error.StorageFailure.left()
+        return TwoFactorOutcome.CaptchaRequired(
+            challengeId = challenge.id.toString(),
+            sessionId = rawSession,
+            captchaId = captcha.captchaId,
+            imageBase64 = captcha.imageBase64,
+            attemptsRemaining = (challenge.maxAttempts - challenge.attempts).coerceAtLeast(0),
+            codeExpiresInSeconds = secondsUntil(challenge.expiresAt, now),
+            expiresInSeconds = captcha.expiresInSeconds,
+        ).right()
     }
 
     private fun completeTwoFactor(
-        id: UUID,
         challenge: AuthChallenge,
+        rawSession: String,
         code: String,
         now: OffsetDateTime,
     ): Result<TwoFactorOutcome> {
         if (!passwordEncoder.matches(code, challenge.codeHash)) {
-            return wrongTwoFactorCode(id, challenge, now)
+            return wrongTwoFactorCode(challenge, rawSession, now)
         }
-        val consumed = authRepository.consumeChallenge(id, now)
+        val claimed = authRepository.claimCode(codeFingerprint(code), challenge.id, now)
+        if (claimed.isFailure) return Error.StorageFailure.left()
+        if (claimed.getOrNull() != true) {
+            return TwoFactorOutcome.CodeAlreadyUsed(challenge.id.toString(), rawSession).right()
+        }
+        val consumed = authRepository.consumeChallenge(challenge.id, now)
         if (consumed.isFailure) return Error.StorageFailure.left()
-        val accountResult = authRepository.findAccountByUserId(challenge.userId)
-        if (accountResult.isFailure) return Error.StorageFailure.left()
-        val account = accountResult.getOrNull() ?: return Error.NotFound.left()
+        challenge.sessionHash?.let {
+            authRepository.updateSession(it, "CONSUMED", null, now)
+        }
+        val account = accountFor(challenge.userId) ?: return Error.NotFound.left()
         return mapAfterPassword(afterPassword(account, now))
     }
 
-    // ЛР7: verifyTwoFactor имел Cyclomatic Complexity 18. Хелперы сохраняют
-    // порядок вызовов БД и все тексты ответов клиенту.
     private fun parseChallengeId(challengeId: String): UUID? =
         runCatching { UUID.fromString(challengeId) }.getOrNull()
 
-    private fun activeTwoFactorChallenge(id: UUID, now: OffsetDateTime): Result<AuthChallenge?> {
-        val found = authRepository.findChallenge(id)
-        if (found.isFailure) return Error.StorageFailure.left()
-        val challenge = found.getOrNull() ?: return null.right()
-        if (challenge.purpose != AuthChallengePurpose.LOGIN_2FA ||
-            challenge.consumedAt != null ||
-            !challenge.expiresAt.isAfter(now)
-        ) {
-            return null.right()
-        }
-        return challenge.right()
-    }
+    private fun accountFor(userId: Int): AuthAccount? =
+        authRepository.findAccountByUserId(userId).getOrNull()
 
     private fun wrongTwoFactorCode(
-        id: UUID,
         challenge: AuthChallenge,
+        rawSession: String,
         now: OffsetDateTime,
     ): Result<TwoFactorOutcome> {
-        val incremented = authRepository.incrementChallengeAttempts(id)
+        val incremented = authRepository.incrementChallengeAttempts(challenge.id)
         if (incremented.isFailure) return Error.StorageFailure.left()
         val attempts = incremented.getOrNull() ?: (challenge.attempts + 1)
-        if (attempts >= challenge.maxAttempts) {
-            authRepository.consumeChallenge(id, now)
-            return TwoFactorOutcome.ChallengeExpired("Too many code attempts").right()
+        val id = challenge.id.toString()
+        if (attempts >= challenge.maxAttempts && challenge.captchaCycles >= maxCaptchaCycles) {
+            authRepository.softLockChallenge(challenge.id, now.plusSeconds(softLockSeconds))
+            return TwoFactorOutcome.SoftLocked(id, rawSession, softLockSeconds.toInt()).right()
+        }
+        val needCaptcha = challenge.captchaRequired || attempts >= codeCaptchaAfterAttempts
+        if (needCaptcha && !challenge.captchaRequired) {
+            val updated = authRepository.setChallengeCaptchaRequired(challenge.id, true)
+            if (updated.isFailure) return Error.StorageFailure.left()
         }
         return TwoFactorOutcome.InvalidCode(
             attemptsRemaining = (challenge.maxAttempts - attempts).coerceAtLeast(0),
+            captchaRequired = needCaptcha,
+            canResend = true,
+            resendAvailableInSeconds = cooldownRemaining(challenge, now),
+            codeExpiresInSeconds = secondsUntil(challenge.expiresAt, now),
+            sessionId = rawSession,
         ).right()
     }
 
@@ -322,25 +545,142 @@ class AuthenticationService(
      * Повторная отправка кода 2FA. Backend сам держит cooldown (по умолчанию
      * 60 секунд), поэтому клиентский таймер — только UX, а не защита.
      */
-    fun resendTwoFactor(challengeId: String): Result<ResendOutcome> {
+    @Transactional
+    fun resendTwoFactor(
+        challengeId: String,
+        sessionId: String? = null,
+        captchaId: String? = null,
+        captchaAnswer: String? = null,
+    ): Result<ResendOutcome> {
         val id = runCatching { UUID.fromString(challengeId) }.getOrNull()
             ?: return ResendOutcome.ChallengeExpired("Invalid challenge id").right()
+        val rawSession = sessionId?.takeIf { it.isNotBlank() }
+            ?: return ResendOutcome.ChallengeExpired("Session is required").right()
+        val sessionHash = hashSession(rawSession)
         val now = OffsetDateTime.now()
         val challenge = findChallengeForResend(id).eitherFold(
             ifLeft = { return Result.failure(it) },
             ifRight = { it },
         ) ?: return ResendOutcome.ChallengeExpired("Challenge not found").right()
 
-        validateResendChallenge(challenge, now)?.let { return it.right() }
-        resendCooldownSeconds(challenge, now)?.let { return ResendOutcome.TooSoon(it).right() }
+        resendPreconditions(challenge, sessionHash, now)?.let { return it.right() }
 
-        return when (val resolved = accountForResend(challenge).eitherFold(
+        val account = accountForResend(challenge).eitherFold(
             ifLeft = { return Result.failure(it) },
             ifRight = { it },
-        )) {
-            is ResendAccount.Found -> sendResendCode(id, challenge, resolved.account, now)
-            is ResendAccount.Stop -> resolved.outcome.right()
+        )
+        if (account is ResendAccount.Stop) return account.outcome.right()
+        val resolved = account as ResendAccount.Found
+        if (challenge.captchaRequired) {
+            resendCaptchaGate(challenge, rawSession, resolved.account, captchaId, captchaAnswer, now)
+                .eitherFold(
+                    ifLeft = { return Result.failure(it) },
+                    ifRight = { outcome -> if (outcome != null) return outcome.right() },
+                )
         }
+        return sendResendCode(id, challenge, resolved.account, rawSession, now)
+    }
+
+    // ЛР7: валидация challenge + cooldown + session match вынесены из
+    // resendTwoFactor (CC 10 -> 8). Возвращает early-return или null.
+    private fun resendPreconditions(
+        challenge: AuthChallenge,
+        sessionHash: String,
+        now: OffsetDateTime,
+    ): ResendOutcome? {
+        if (challenge.sessionHash != sessionHash) {
+            return ResendOutcome.ChallengeExpired("Challenge not found")
+        }
+        validateResendChallenge(challenge, now)?.let { return it }
+        return resendCooldownSeconds(challenge, now)?.let { ResendOutcome.TooSoon(it) }
+    }
+
+    private fun resendCaptchaGate(
+        challenge: AuthChallenge,
+        rawSession: String,
+        account: AuthAccount,
+        captchaId: String?,
+        captchaAnswer: String?,
+        now: OffsetDateTime,
+    ): Result<ResendOutcome?> {
+        val sessionHash = hashSession(rawSession)
+        val verification = captchaService.verifyTwoFactorCaptcha(
+            account.username,
+            sessionHash,
+            captchaId,
+            captchaAnswer,
+        ).getOrNull()
+        if (verification is CaptchaVerification.Valid) return null.right()
+        val creation = captchaService.createTwoFactorCaptcha(account.username, sessionHash)
+        if (creation.isFailure) return Result.failure(creation.exceptionOrNull() ?: Error.StorageFailure)
+        val captcha = creation.getOrNull() ?: return Error.StorageFailure.left()
+        return ResendOutcome.CaptchaRequired(
+            challengeId = challenge.id.toString(),
+            sessionId = rawSession,
+            captchaId = captcha.captchaId,
+            imageBase64 = captcha.imageBase64,
+            expiresInSeconds = captcha.expiresInSeconds,
+        ).right()
+    }
+
+    /**
+     * Возобновление 2FA по сохранённому токену сессии: без повторного ввода
+     * пароля и без отправки нового письма.
+     */
+    fun resumeTwoFactor(sessionId: String): Result<LoginOutcome> {
+        val rawSession = sessionId.takeIf { it.isNotBlank() }
+            ?: return LoginOutcome.ChallengeExpired("Session is required").right()
+        val now = OffsetDateTime.now()
+        val found = authRepository.findSessionByHash(hashSession(rawSession))
+        if (found.isFailure) return Error.StorageFailure.left()
+        val session = found.getOrNull() ?: return LoginOutcome.ChallengeExpired("Unknown session").right()
+
+        // ЛР7: валидация сессии + поиск challenge вынесены (CC 11 -> 7).
+        val resumeState = resolveResumeState(session, now)
+        if (resumeState is ResumeState.Expired) {
+            return LoginOutcome.ChallengeExpired(resumeState.reason).right()
+        }
+        if (resumeState is ResumeState.SoftLocked) {
+            return LoginOutcome.SoftLocked(
+                resumeState.challengeId,
+                rawSession,
+                resumeState.retryAfterSeconds,
+                "",
+            ).right()
+        }
+        val challenge = (resumeState as ResumeState.Active).challenge
+        val account = accountFor(session.userId)
+            ?: return LoginOutcome.ChallengeExpired("Account not found").right()
+        return twoFactorOutcome(account, challenge, rawSession, now).right()
+    }
+
+    private sealed interface ResumeState {
+        data class Active(val challenge: AuthChallenge) : ResumeState
+        data class SoftLocked(val challengeId: String, val retryAfterSeconds: Int) : ResumeState
+        data class Expired(val reason: String) : ResumeState
+    }
+
+    // ЛР7: валидация сессии + поиск challenge + soft-lock вынесены из
+    // resumeTwoFactor.
+    private fun resolveResumeState(
+        session: PreAuthSession,
+        now: OffsetDateTime,
+    ): ResumeState {
+        if (!session.isActive || !session.expiresAt.isAfter(now)) {
+            return ResumeState.Expired("Session expired")
+        }
+        val challengeResult = authRepository.findActiveChallengeBySession(
+            session.sessionHash,
+            AuthChallengePurpose.LOGIN_2FA,
+            now,
+        )
+        if (challengeResult.isFailure) return ResumeState.Expired("Challenge expired")
+        val challenge = challengeResult.getOrNull() ?: return ResumeState.Expired("Challenge expired")
+        val softUntil = challenge.softLockUntil
+        if (softUntil != null && softUntil.isAfter(now)) {
+            return ResumeState.SoftLocked(challenge.id.toString(), secondsUntil(softUntil, now))
+        }
+        return ResumeState.Active(challenge)
     }
 
     // ЛР7: поиск, валидация, cooldown и поиск аккаунта вынесены, чтобы
@@ -395,16 +735,41 @@ class AuthenticationService(
         id: UUID,
         challenge: AuthChallenge,
         account: AuthAccount,
+        rawSession: String,
         now: OffsetDateTime,
     ): Result<ResendOutcome> {
-        val code = oneTimeCodeService.newCode()
+        val expiresAt = now.plusMinutes(codeTtlMinutes)
+        // Сначала аннулируем старый код, потом резервируем новый: иначе
+        // voidCodesForChallenge задел бы и свежий отпечаток.
+        val voided = authRepository.voidCodesForChallenge(id, now)
+        if (voided.isFailure) return Error.StorageFailure.left()
+        var code = oneTimeCodeService.newCode()
+        var attempt = 0
+        while (attempt < CODE_GENERATION_ATTEMPTS) {
+            val reserved = authRepository.reserveCode(
+                codeFingerprint(code),
+                account.userId,
+                id,
+                AuthChallengePurpose.LOGIN_2FA,
+                expiresAt,
+                now,
+            )
+            if (reserved.isFailure) return Error.StorageFailure.left()
+            if (reserved.getOrNull() == true) break
+            code = oneTimeCodeService.newCode()
+            attempt++
+        }
+        if (attempt >= CODE_GENERATION_ATTEMPTS) return Error.StorageFailure.left()
+
         val updated = authRepository.updateChallengeCode(
             id = id,
             codeHash = passwordEncoder.encode(code),
             attempts = 0,
-            expiresAt = now.plusMinutes(codeTtlMinutes),
+            expiresAt = expiresAt,
             lastSentAt = now,
             resendCount = challenge.resendCount + 1,
+            captchaRequired = false,
+            softLockUntil = null,
         )
         if (updated.isFailure) return Error.StorageFailure.left()
 
@@ -424,6 +789,7 @@ class AuthenticationService(
             emailMasked = maskEmail(account.email),
             resendAvailableInSeconds = resendCooldownSeconds.toInt(),
             codeExpiresInSeconds = (codeTtlMinutes * 60).toInt(),
+            sessionId = rawSession,
         ).right()
     }
 
@@ -509,7 +875,10 @@ class AuthenticationService(
         if (!challenge.expiresAt.isAfter(now) || challenge.attempts >= challenge.maxAttempts) {
             return Error.Unauthorized
         }
-        if (passwordEncoder.matches(code, challenge.codeHash)) return null
+        if (passwordEncoder.matches(code, challenge.codeHash)) {
+            val claimed = authRepository.claimCode(codeFingerprint(code), challenge.id, now)
+            return if (claimed.getOrNull() == true) null else Error.Unauthorized
+        }
         val incremented = authRepository.incrementChallengeAttempts(challenge.id)
         if (incremented.isFailure) return Error.StorageFailure
         if ((incremented.getOrNull() ?: 0) >= challenge.maxAttempts) {
@@ -522,26 +891,35 @@ class AuthenticationService(
         account: AuthAccount,
         purpose: AuthChallengePurpose,
         now: OffsetDateTime,
+        sessionHash: String? = null,
     ): Result<AuthChallenge> {
-        // Новый код отменяет все старые активные коды того же назначения:
-        // иначе после нескольких входов оставались бы несколько валидных кодов.
-        val invalidated = authRepository.invalidateActiveChallenges(account.userId, purpose, now)
-        if (invalidated.isFailure) return Error.StorageFailure.left()
+        // Код 2FA живёт внутри своей сессии: вход злоумышленника не аннулирует
+        // свежий код законного владельца. Восстановление по-прежнему сбрасывает
+        // все активные коды аккаунта.
+        prepareChallengeCreation(account, purpose, sessionHash, now)
+            .let { if (it.isFailure) return Error.StorageFailure.left() }
 
-        val code = oneTimeCodeService.newCode()
+        val id = UUID.randomUUID()
+        val expiresAt = now.plusMinutes(codeTtlMinutes)
         val challenge = AuthChallenge(
-            id = UUID.randomUUID(),
+            id = id,
             userId = account.userId,
             purpose = purpose,
-            codeHash = passwordEncoder.encode(code),
+            codeHash = passwordEncoder.encode(oneTimeCodeService.newCode()),
             attempts = 0,
             maxAttempts = maxCodeAttempts,
-            expiresAt = now.plusMinutes(codeTtlMinutes),
+            expiresAt = expiresAt,
             lastSentAt = now,
             resendCount = 0,
+            sessionHash = sessionHash,
         )
         val saved = authRepository.createChallenge(challenge)
         if (saved.isFailure) return Error.StorageFailure.left()
+
+        // Challenge уже существует — теперь можно безопасно резервировать
+        // отпечаток кода (в реестре есть FK на auth_challenge).
+        val code = reserveCodeForChallenge(challenge.codeHash, account, id, purpose, expiresAt, now)
+            ?: return Error.StorageFailure.left()
 
         val sent = emailSender.sendVerificationCode(
             VerificationEmail(
@@ -553,6 +931,65 @@ class AuthenticationService(
             ),
         )
         return if (sent.isFailure) Error.EmailDeliveryFailed.left() else challenge.right()
+    }
+
+    // ЛР7: инвалидация + cleanup вынесены из createChallenge (CC 13 -> 8).
+    private fun prepareChallengeCreation(
+        account: AuthAccount,
+        purpose: AuthChallengePurpose,
+        sessionHash: String?,
+        now: OffsetDateTime,
+    ): Result<Unit> {
+        val invalidated = if (purpose == AuthChallengePurpose.LOGIN_2FA && sessionHash != null) {
+            authRepository.invalidateActiveChallengesForSession(account.userId, sessionHash, purpose, now)
+        } else {
+            authRepository.invalidateActiveChallenges(account.userId, purpose, now)
+        }
+        if (invalidated.isFailure) return Error.StorageFailure.left()
+
+        val cleanup = authRepository.cleanupExpiredCodes(now)
+        if (cleanup.isFailure) return Error.StorageFailure.left()
+        return Unit.right()
+    }
+
+    // ЛР7: цикл резервирования кода вынесен из createChallenge.
+    // Возвращает открытый код (для email) или null при исчерпании попыток.
+    private fun reserveCodeForChallenge(
+        initialCodeHash: String,
+        account: AuthAccount,
+        id: UUID,
+        purpose: AuthChallengePurpose,
+        expiresAt: OffsetDateTime,
+        now: OffsetDateTime,
+    ): String? {
+        var code = oneTimeCodeService.newCode()
+        var attempt = 0
+        while (attempt < CODE_GENERATION_ATTEMPTS) {
+            val reserved = authRepository.reserveCode(
+                codeFingerprint(code),
+                account.userId,
+                id,
+                purpose,
+                expiresAt,
+                now,
+            )
+            if (reserved.isFailure) return null
+            if (reserved.getOrNull() == true) return code
+            code = oneTimeCodeService.newCode()
+            val updated = authRepository.updateChallengeCode(
+                id = id,
+                codeHash = passwordEncoder.encode(code),
+                attempts = 0,
+                expiresAt = expiresAt,
+                lastSentAt = now,
+                resendCount = 0,
+                captchaRequired = false,
+                softLockUntil = null,
+            )
+            if (updated.isFailure) return null
+            attempt++
+        }
+        return null
     }
 
     private fun afterPassword(account: AuthAccount, now: OffsetDateTime): LoginOutcome =
@@ -582,7 +1019,29 @@ class AuthenticationService(
         return "${email.first()}***${email.substring(at)}"
     }
 
+    /** Хеш токена сессии, общий для сервиса и контроллера (CAPTCHA). */
+    fun hashSessionToken(rawToken: String): String = hashSession(rawToken)
+
+    /** В БД попадает только хеш непрозрачного токена сессии. */
+    private fun hashSession(rawToken: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(rawToken.toByteArray(StandardCharsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * HMAC-отпечаток цифр кода: по нему нельзя подобрать код без серверного
+     * секрета, но можно гарантировать, что одни и те же цифры не выданы дважды.
+     */
+    private fun codeFingerprint(code: String): String {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(jwtSecretProvider.secret.toByteArray(StandardCharsets.UTF_8), "HmacSHA256"))
+        return mac.doFinal(code.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
     private companion object {
         val EMAIL_REGEX = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+        const val CODE_GENERATION_ATTEMPTS = 5
     }
 }

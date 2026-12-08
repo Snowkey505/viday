@@ -5,17 +5,20 @@ import com.vidayapi.dto.requests.PasswordChangeRequest
 import com.vidayapi.dto.requests.PasswordRecoveryConfirmRequest
 import com.vidayapi.dto.requests.PasswordRecoveryRequest
 import com.vidayapi.dto.requests.ResendTwoFactorRequest
+import com.vidayapi.dto.requests.ResumeTwoFactorRequest
 import com.vidayapi.dto.requests.SignUpRequest
 import com.vidayapi.dto.requests.VerifyTwoFactorRequest
 import com.vidayapi.dto.responses.AccountLockedResponse
 import com.vidayapi.dto.responses.CaptchaRequiredResponse
 import com.vidayapi.dto.responses.CaptchaResponse
+import com.vidayapi.dto.responses.CodeAlreadyUsedResponse
 import com.vidayapi.dto.responses.InvalidCredentialsResponse
 import com.vidayapi.dto.responses.LoginResponse
 import com.vidayapi.dto.responses.MessageResponse
 import com.vidayapi.dto.responses.PasswordChangeRequiredResponse
 import com.vidayapi.dto.responses.ResendTooSoonResponse
 import com.vidayapi.dto.responses.ResendTwoFactorResponse
+import com.vidayapi.dto.responses.SoftLockedResponse
 import com.vidayapi.dto.responses.TwoFactorChallengeResponse
 import com.vidayapi.dto.responses.UserResponse
 import com.vidayapi.model.Error
@@ -70,6 +73,7 @@ class AuthController(
             password = request.password,
             captchaId = request.captchaId,
             captchaAnswer = request.captchaAnswer,
+            sessionId = request.sessionId,
         ).fold(
             onSuccess = { outcome ->
                 when (outcome) {
@@ -78,13 +82,7 @@ class AuthController(
 
                     is LoginOutcome.TwoFactorRequired ->
                         ResponseEntity.accepted().body(
-                            TwoFactorChallengeResponse(
-                                challengeId = outcome.challengeId,
-                                channel = outcome.channel,
-                                emailMasked = outcome.emailMasked,
-                                resendAvailableInSeconds = outcome.resendAvailableInSeconds,
-                                codeExpiresInSeconds = outcome.codeExpiresInSeconds,
-                            ),
+                            twoFactorBody(outcome),
                         )
 
                     is LoginOutcome.PasswordChangeRequired ->
@@ -112,6 +110,20 @@ class AuthController(
                         ResponseEntity.status(423).body(
                             AccountLockedResponse(lockedUntil = outcome.lockedUntil.toString()),
                         )
+
+                    is LoginOutcome.SoftLocked ->
+                        ResponseEntity.status(429)
+                            .header("Retry-After", outcome.retryAfterSeconds.toString())
+                            .body(
+                                SoftLockedResponse(
+                                    challengeId = outcome.challengeId,
+                                    sessionId = outcome.sessionId,
+                                    retryAfterSeconds = outcome.retryAfterSeconds,
+                                ),
+                            )
+
+                    is LoginOutcome.ChallengeExpired ->
+                        ResponseEntity.badRequest().body(mapOf("error" to outcome.reason))
                 }
             },
             onFailure = { error -> authFailure("Login failed", error) },
@@ -176,7 +188,13 @@ class AuthController(
 
     @PostMapping("/2fa/verify")
     fun verifyTwoFactor(@RequestBody request: VerifyTwoFactorRequest): ResponseEntity<Any> =
-        authenticationService.verifyTwoFactor(request.challengeId, request.code).fold(
+        authenticationService.verifyTwoFactor(
+            challengeId = request.challengeId,
+            code = request.code,
+            sessionId = request.sessionId,
+            captchaId = request.captchaId,
+            captchaAnswer = request.captchaAnswer,
+        ).fold(
             onSuccess = { outcome ->
                 when (outcome) {
                     is TwoFactorOutcome.Authenticated ->
@@ -192,8 +210,46 @@ class AuthController(
                             InvalidCredentialsResponse(
                                 error = "Invalid verification code",
                                 attemptsRemaining = outcome.attemptsRemaining,
+                                captchaRequired = outcome.captchaRequired,
+                                canResend = outcome.canResend,
+                                resendAvailableInSeconds = outcome.resendAvailableInSeconds,
+                                codeExpiresInSeconds = outcome.codeExpiresInSeconds,
+                                sessionId = outcome.sessionId,
                             ),
                         )
+
+                    is TwoFactorOutcome.CaptchaRequired ->
+                        ResponseEntity.badRequest().body(
+                            CaptchaRequiredResponse(
+                                attemptsRemaining = outcome.attemptsRemaining,
+                                failedAttempts = 0,
+                                challengeId = outcome.challengeId,
+                                sessionId = outcome.sessionId,
+                                captchaId = outcome.captchaId,
+                                imageBase64 = outcome.imageBase64,
+                                expiresInSeconds = outcome.expiresInSeconds,
+                                codeExpiresInSeconds = outcome.codeExpiresInSeconds,
+                            ),
+                        )
+
+                    is TwoFactorOutcome.CodeAlreadyUsed ->
+                        ResponseEntity.status(409).body(
+                            CodeAlreadyUsedResponse(
+                                challengeId = outcome.challengeId,
+                                sessionId = outcome.sessionId,
+                            ),
+                        )
+
+                    is TwoFactorOutcome.SoftLocked ->
+                        ResponseEntity.status(429)
+                            .header("Retry-After", outcome.retryAfterSeconds.toString())
+                            .body(
+                                SoftLockedResponse(
+                                    challengeId = outcome.challengeId,
+                                    sessionId = outcome.sessionId,
+                                    retryAfterSeconds = outcome.retryAfterSeconds,
+                                ),
+                            )
 
                     is TwoFactorOutcome.ChallengeExpired ->
                         ResponseEntity.status(400).body(
@@ -206,7 +262,12 @@ class AuthController(
 
     @PostMapping("/2fa/resend")
     fun resendTwoFactor(@RequestBody request: ResendTwoFactorRequest): ResponseEntity<Any> =
-        authenticationService.resendTwoFactor(request.challengeId).fold(
+        authenticationService.resendTwoFactor(
+            challengeId = request.challengeId,
+            sessionId = request.sessionId,
+            captchaId = request.captchaId,
+            captchaAnswer = request.captchaAnswer,
+        ).fold(
             onSuccess = { outcome ->
                 when (outcome) {
                     is ResendOutcome.Sent ->
@@ -216,6 +277,7 @@ class AuthController(
                                 emailMasked = outcome.emailMasked,
                                 resendAvailableInSeconds = outcome.resendAvailableInSeconds,
                                 codeExpiresInSeconds = outcome.codeExpiresInSeconds,
+                                sessionId = outcome.sessionId,
                             ),
                         )
 
@@ -233,9 +295,68 @@ class AuthController(
                         ResponseEntity.status(400).body(
                             mapOf("error" to "Verification challenge expired", "details" to outcome.reason),
                         )
+
+                    is ResendOutcome.CaptchaRequired ->
+                        ResponseEntity.badRequest().body(
+                            CaptchaRequiredResponse(
+                                attemptsRemaining = 0,
+                                challengeId = outcome.challengeId,
+                                sessionId = outcome.sessionId,
+                                captchaId = outcome.captchaId,
+                                imageBase64 = outcome.imageBase64,
+                                expiresInSeconds = outcome.expiresInSeconds,
+                            ),
+                        )
                 }
             },
             onFailure = { error -> authFailure("Two-factor resend failed", error) },
+        )
+
+    /** CAPTCHA для 2FA: привязана к сессии, не требует существования аккаунта. */
+    @GetMapping("/2fa/captcha")
+    fun twoFactorCaptcha(
+        @RequestParam username: String,
+        @RequestParam sessionId: String,
+    ): ResponseEntity<Any> =
+        captchaService.createTwoFactorCaptcha(username, authenticationService.hashSessionToken(sessionId)).fold(
+            onSuccess = { creation ->
+                ResponseEntity.ok(
+                    CaptchaResponse(
+                        captchaId = creation.captchaId,
+                        imageBase64 = creation.imageBase64,
+                        mimeType = creation.mimeType,
+                        expiresInSeconds = creation.expiresInSeconds,
+                    ),
+                )
+            },
+            onFailure = { error -> authFailure("Two-factor captcha failed", error) },
+        )
+
+    /** Возобновление 2FA после перезапуска приложения без повторного пароля. */
+    @PostMapping("/2fa/resume")
+    fun resumeTwoFactor(@RequestBody request: ResumeTwoFactorRequest): ResponseEntity<Any> =
+        authenticationService.resumeTwoFactor(request.sessionId).fold(
+            onSuccess = { outcome ->
+                when (outcome) {
+                    is LoginOutcome.TwoFactorRequired -> ResponseEntity.accepted().body(twoFactorBody(outcome))
+                    is LoginOutcome.SoftLocked ->
+                        ResponseEntity.status(429)
+                            .header("Retry-After", outcome.retryAfterSeconds.toString())
+                            .body(
+                                SoftLockedResponse(
+                                    challengeId = outcome.challengeId,
+                                    sessionId = outcome.sessionId,
+                                    retryAfterSeconds = outcome.retryAfterSeconds,
+                                ),
+                            )
+
+                    is LoginOutcome.ChallengeExpired ->
+                        ResponseEntity.badRequest().body(mapOf("error" to outcome.reason))
+
+                    else -> ResponseEntity.status(500).body(mapOf("error" to "Unexpected resume outcome"))
+                }
+            },
+            onFailure = { error -> authFailure("Two-factor resume failed", error) },
         )
 
     @PostMapping("/password/change")
@@ -298,6 +419,20 @@ class AuthController(
                     else -> internalError("Recovery failed", error)
                 }
             },
+        )
+
+    private fun twoFactorBody(outcome: LoginOutcome.TwoFactorRequired): TwoFactorChallengeResponse =
+        TwoFactorChallengeResponse(
+            challengeId = outcome.challengeId,
+            channel = outcome.channel,
+            emailMasked = outcome.emailMasked,
+            resendAvailableInSeconds = outcome.resendAvailableInSeconds,
+            codeExpiresInSeconds = outcome.codeExpiresInSeconds,
+            sessionId = outcome.sessionId,
+            attemptsRemaining = outcome.attemptsRemaining,
+            captchaRequired = outcome.captchaRequired,
+            softLockUntil = outcome.softLockUntil,
+            captchaCycles = outcome.captchaCycles,
         )
 
     private fun authFailure(message: String, error: Throwable): ResponseEntity<Any> =

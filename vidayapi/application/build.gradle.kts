@@ -20,6 +20,8 @@ dependencies {
     // Коды и секреты не хранятся в исходниках; в БД уходит только BCrypt-хеш кода.
     implementation("dev.samstevens.totp:totp:1.7.1")
     implementation("org.springframework.boot:spring-boot-starter-web")
+    // ЛР5: @Transactional на verifyTwoFactor/resendTwoFactor (row lock + consume).
+    implementation("org.springframework:spring-tx")
     implementation("io.jsonwebtoken:jjwt-api:0.11.5")
     implementation("io.jsonwebtoken:jjwt-impl:0.11.5")
     implementation("io.jsonwebtoken:jjwt-jackson:0.11.5")
