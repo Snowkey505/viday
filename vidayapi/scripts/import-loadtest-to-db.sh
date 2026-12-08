@@ -43,9 +43,10 @@ fi
 
 # ЛР6: ресурсы Prometheus/Grafana/exporter/benchmark-db за прогон — на-daшборд
 # сравнения мониторинга. Файлы создаются lr6-monitoring-sampler.py.
-if [ -f "docs/lr6-results/$RUN_ID/monitoring-summary.json" ]; then
+LR6_MONITOR_RESULTS_DIR="${LR6_MONITOR_RESULTS_DIR:-docs/lr6-results}"
+if [ -f "$LR6_MONITOR_RESULTS_DIR/$RUN_ID/monitoring-summary.json" ]; then
   echo "==> [LR6] импорт ресурсов мониторинга для $RUN_ID"
-  if python3 scripts/import-lr6-monitoring.py --run-id "$RUN_ID" \
+  if python3 scripts/import-lr6-monitoring.py --results-dir "$LR6_MONITOR_RESULTS_DIR" --run-id "$RUN_ID" \
       --sql /tmp/lr6_monitoring_import.sql; then
     docker exec -i viday_bench_postgres psql -U benchmark_user -d benchmark \
       -v ON_ERROR_STOP=1 < /tmp/lr6_monitoring_import.sql \

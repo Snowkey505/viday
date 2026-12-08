@@ -236,6 +236,12 @@ def app_sample(cid, run_id, metrics, now):
         metric_sum(metrics, name)
         for name in ("viday_tracing_export_bytes_total", "viday_tracing_export_bytes_total_total")
     )
+    def tracing_counter(name):
+        matches = [value for metric, _, value in metrics if metric in (name, name + "_total")]
+        return sum(matches) if matches else None
+    tracing_cpu_unavailable = tracing_counter("viday_tracing_export_cpu_unavailable_total")
+    tracing_alloc_unavailable = tracing_counter("viday_tracing_export_allocation_unavailable_total")
+    tracing_failures = tracing_counter("viday_tracing_export_failures_total")
     current = {
         "time": now,
         "http_total": http_total,
@@ -266,6 +272,9 @@ def app_sample(cid, run_id, metrics, now):
         "tracing_export_cpu_seconds": tracing_cpu,
         "tracing_export_allocated_bytes": tracing_allocated,
         "tracing_export_bytes": tracing_bytes,
+        "tracing_export_cpu_unavailable": tracing_cpu_unavailable,
+        "tracing_export_allocation_unavailable": tracing_alloc_unavailable,
+        "tracing_export_failures": tracing_failures,
     }
 
 

@@ -90,7 +90,7 @@ services:
     ports:
       - "9101:9101"
     environment:
-      SAMPLE_INTERVAL: "5"
+      SAMPLE_INTERVAL: "${LR6_EXPORTER_INTERVAL:-5}"
       SAMPLES_FILE: /data/container-samples.jsonl
       APP_SAMPLES_FILE: /data/app-samples.jsonl
       APP_NETWORK: viday_loadtest_net

@@ -13,6 +13,7 @@ ERROR_RATE="${ERROR_RATE:-0}"
 WARMUP="${WARMUP:-45s}"
 KEEP_STACK="${KEEP_STACK:-0}"
 LT_MONITORING="${LT_MONITORING:-1}"
+LR6_SERIES="${LR6_SERIES:-}"
 # ЛР6: разрешаем переиспользовать уже собранные образы (одинаковый код во всех
 # вариантах сравнения) и передаём в контейнер профиль логирования/трассировку.
 SKIP_APP_BUILD="${SKIP_APP_BUILD:-0}"
@@ -127,7 +128,7 @@ compose_target() {
   LT_DB_CPUSET="$DB_CPUSET" \
   LT_REDIS_CPUSET="$CACHE_CPUSET" \
   LT_MINIO_CPUSET="$MINIO_CPUSET" \
-  SPRING_PROFILES_ACTIVE="$VIDAY_LOG_MODE" \
+  SPRING_PROFILES_ACTIVE="$VIDAY_LOG_MODE${LR6_OFF_PROFILE:-}" \
   VIDAY_TRACING_ENABLED="$VIDAY_TRACING_ENABLED" \
   VIDAY_TRACING_SAMPLING="$VIDAY_TRACING_SAMPLING" \
   LT_LOG_FILE="$LT_LOG_FILE" \
@@ -149,10 +150,17 @@ cleanup() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then
     warn "прогон завершился с кодом $rc"
+    # Standalone generator is not owned by the compose project.
+    local suffix
+    for suffix in gen k6 warmup; do
+      docker rm -f "viday-lt-${suffix}-${SAFE_ID:0:40}" >/dev/null 2>&1 || true
+    done
     stop_target
   fi
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 log "run-id: $RUN_ID"
 log "сценарий: $SCENARIO/$WORKLOAD, профиль: $PROFILE, generator: $GENERATOR, error_rate: $ERROR_RATE"
@@ -246,7 +254,7 @@ if [ "$API_READY" != "1" ]; then
   fi
   exit 1
 fi
-sleep 8
+sleep "${LT_READY_SETTLE_SECONDS:-8}"
 
 capture_application() {
   local stage="$1"
@@ -336,6 +344,17 @@ if [ "$WARMUP" != "0" ] && [ "$WARMUP" != "0s" ]; then
   fi
 fi
 
+# Измеряем CPU контейнера непосредственно на интервале генератора, не по
+# процентам, которые насыщаются на 100% выделенной квоты.
+container_cpu_ns() {
+  # cgroup v2 gives microseconds; v1 gives nanoseconds.
+  if docker exec "$API_CID" test -r /sys/fs/cgroup/cpu.stat; then
+    docker exec "$API_CID" cat /sys/fs/cgroup/cpu.stat | awk '$1 == "usage_usec" {printf "%.0f\n", $2*1000}'
+  else
+    docker exec "$API_CID" cat /sys/fs/cgroup/cpuacct/cpuacct.usage
+  fi
+}
+CPU_BEFORE_NS="$(container_cpu_ns 2>/dev/null || true)"
 STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 log "старт генератора: $STARTED_AT"
 set +e
@@ -343,10 +362,11 @@ run_generator "$RUN_ID" raw.json summary.json 0
 K6_RC=$?
 set -e
 FINISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+CPU_AFTER_NS="$(container_cpu_ns 2>/dev/null || true)"
 log "генератор завершён: rc=$K6_RC, $FINISHED_AT"
 capture_application "после нагрузки" || warn "финальный Actuator-снимок недоступен; начальный сохранён"
 
-sleep 5
+sleep "${LT_POST_LOAD_SECONDS:-5}"
 stop_target
 if [ ! -s "$OUT_DIR/raw.json" ]; then
   echo "генератор не создал raw.json — анализировать нечего" >&2
@@ -376,7 +396,7 @@ THINK_MAX_MS="$THINK_MAX_MS" REQUEST_TIMEOUT="$REQUEST_TIMEOUT" WARMUP="$WARMUP"
 COROUTINES="$COROUTINES" DISPATCHER_THREADS="$DISPATCHER_THREADS" EARLY_STOP="$EARLY_STOP" \
 EARLY_STOP_AFTER="$EARLY_STOP_AFTER" FAILURE_WINDOW="$FAILURE_WINDOW" FAILURE_THRESHOLD="$FAILURE_THRESHOLD" \
 FAILURE_WINDOWS="$FAILURE_WINDOWS" FAILURE_MIN_REQUESTS="$FAILURE_MIN_REQUESTS" \
-STARTED_AT="$STARTED_AT" FINISHED_AT="$FINISHED_AT" K6_RC="$K6_RC" OUT_DIR="$OUT_DIR" \
+STARTED_AT="$STARTED_AT" FINISHED_AT="$FINISHED_AT" K6_RC="$K6_RC" OUT_DIR="$OUT_DIR" CPU_BEFORE_NS="$CPU_BEFORE_NS" CPU_AFTER_NS="$CPU_AFTER_NS" \
 APP_IMAGE="$APP_IMAGE" GENERATOR_IMAGE="$GENERATOR_IMAGE" K6_IMAGE="$K6_IMAGE" \
 IMAGE_ID="$IMAGE_ID" GENERATOR_IMAGE_ID="$GENERATOR_IMAGE_ID" \
 APP_CPUS="$APP_CPUS" APP_RAM_MB="$APP_RAM_MB" APP_HEAP_MB="$APP_HEAP_MB" APP_XMS_MB="$APP_XMS_MB" \
@@ -384,7 +404,7 @@ APP_CPUSET="$APP_CPUSET" DB_CPUSET="$DB_CPUSET" CACHE_CPUSET="$CACHE_CPUSET" \
 MINIO_CPUSET="$MINIO_CPUSET" K6_CPUSET="$K6_CPUSET" GRAFANA_CPUSET="$GRAFANA_CPUSET" \
 PROMETHEUS_CPUSET="$PROMETHEUS_CPUSET" EXPORTER_CPUSET="$EXPORTER_CPUSET" \
 VIDAY_LOG_MODE="$VIDAY_LOG_MODE" VIDAY_TRACING_ENABLED="$VIDAY_TRACING_ENABLED" \
-VIDAY_TRACING_SAMPLING="$VIDAY_TRACING_SAMPLING" LT_LOG_FILE="$LT_LOG_FILE" \
+VIDAY_TRACING_SAMPLING="$VIDAY_TRACING_SAMPLING" LT_LOG_FILE="$LT_LOG_FILE" LR6_SERIES="$LR6_SERIES" \
 MEM_AVAILABLE_MB="$MEM_AVAILABLE_MB" CPU_MODEL="$CPU_MODEL" KERNEL="$KERNEL" \
 DOCKER_VERSION="$DOCKER_VERSION" GIT_COMMIT="$GIT_COMMIT" GIT_DIRTY="$GIT_DIRTY" \
 python3 - "$OUT_DIR/metadata.json" <<'PY'
@@ -431,6 +451,7 @@ config = {
         "tracing_sampling": float(env["VIDAY_TRACING_SAMPLING"]),
         "logging_profile": env["VIDAY_LOG_MODE"],
         "log_file": env["LT_LOG_FILE"] or None,
+        "series": env["LR6_SERIES"] or None,
     },
 }
 environment = {
@@ -450,6 +471,9 @@ meta = {
     "title": f"LR4 {env['WORKLOAD']} {env['PROFILE']} CPU={env['APP_CPUS']} RAM={env['APP_RAM_MB']}MiB coroutines={env['COROUTINES']}",
     "scenario": env["SCENARIO"], "started_at": env["STARTED_AT"], "finished_at": env["FINISHED_AT"],
     "generator_exit_code": int(env["K6_RC"]), "config": config, "environment": environment,
+    "api_cpu_seconds_generator_window": (int(env["CPU_AFTER_NS"]) - int(env["CPU_BEFORE_NS"])) / 1e9
+        if env["CPU_AFTER_NS"].isdigit() and env["CPU_BEFORE_NS"].isdigit()
+        and int(env["CPU_AFTER_NS"]) >= int(env["CPU_BEFORE_NS"]) else None,
 }
 with open(sys.argv[1], "w", encoding="utf-8") as fh:
     json.dump(meta, fh, ensure_ascii=False, indent=2)
@@ -468,7 +492,12 @@ if [ -f "loadtest/runtime/traces-${RUN_ID}.ndjson" ]; then
   log "спаны: $OUT_DIR/traces.ndjson ($(wc -l < "$OUT_DIR/traces.ndjson") строк)"
 fi
 if [ -n "$LT_LOG_FILE" ] && [ -f "loadtest/runtime/$(basename "$LT_LOG_FILE")" ]; then
-  cp "loadtest/runtime/$(basename "$LT_LOG_FILE")" "$OUT_DIR/extended.log" || true
+  cp "loadtest/runtime/$(basename "$LT_LOG_FILE")" "$OUT_DIR/application.log"
+  # Сохраняем также ротацию, если она происходила (Logback .gz).
+  log_base="$(basename "$LT_LOG_FILE")"
+  mkdir -p "$OUT_DIR/log-archives"
+  find loadtest/runtime -maxdepth 1 -type f \( -name "$log_base.*" -o -name "${log_base%.log}.*.log.gz" \) -exec cp {} "$OUT_DIR/log-archives/" \;
+  if [[ "$VIDAY_LOG_MODE" == lr6-extended ]]; then cp "$OUT_DIR/application.log" "$OUT_DIR/extended.log"; fi
 fi
 
 # ЛР6 прогоны копируются в docs/lr6-results самим run-lr6-scenario.sh, поэтому
@@ -489,7 +518,9 @@ else
 fi
 ln -sfn "$RUN_ID" loadtest/results/latest
 
-if docker inspect viday_bench_postgres >/dev/null 2>&1; then
+if [ "${LT_DEFER_IMPORT:-0}" = 1 ]; then
+  log "импорт отложен до валидации ЛР6"
+elif docker inspect viday_bench_postgres >/dev/null 2>&1; then
   log "импорт в PostgreSQL Grafana"
   if ./scripts/import-loadtest-to-db.sh "$OUT_DIR/report.json"; then
     log "дашборд: http://localhost:3000/d/loadtest-lr4-$WORKLOAD"
@@ -500,6 +531,6 @@ else
   warn "viday_bench_postgres не запущен — импорт пропущен (make grafana-up)"
 fi
 
-if [ "$K6_RC" -ne 0 ]; then warn "генератор вернул код $K6_RC"; fi
+if [ "$K6_RC" -ne 0 ]; then warn "генератор вернул код $K6_RC"; exit "$K6_RC"; fi
 log "готово: $RUN_ID"
 [ ! -f "$OUT_DIR/report.md" ] || sed -n '1,35p' "$OUT_DIR/report.md"

@@ -30,7 +30,7 @@ def load_json(path):
 def median_of(values):
     values = [float(v) for v in values if v is not None]
     if not values:
-        return 0.0
+        return None
     values.sort()
     mid = len(values) // 2
     return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
@@ -54,12 +54,16 @@ def collect_run(directory, run_id):
     cfg = meta.get("config", {})
     lr6 = cfg.get("lr6", {})
     phase = main_phase(report)
+    phases = report.get("phases") or []
+    requests_total = sum(p["requests"] for p in phases) if phases else None
+    cpu_seconds = meta.get("api_cpu_seconds_generator_window")
+    valid = load_json(os.path.join(directory, "validation.json"))
     api = (resources.get("components") or {}).get("api", {})
     cpu = api.get("cpu_percent", {})
     ram = api.get("ram_mib", {})
     mon = monitor.get("containers", {})
-    mon_cpu = [v.get("cpu_percent", {}).get("mean", 0) for v in mon.values()]
-    mon_mem = [v.get("memory_mib", {}).get("mean", 0) for v in mon.values()]
+    mon_cpu = [v.get("cpu_percent", {}).get("mean") for v in mon.values()]
+    mon_mem = [v.get("memory_mib", {}).get("mean") for v in mon.values()]
     app_samples = report.get("app_samples") or []
     last_app = app_samples[-1] if app_samples else {}
     return {
@@ -68,28 +72,34 @@ def collect_run(directory, run_id):
         "variant": lr6_variant(lr6, cfg),
         "tracing": enabled(lr6.get("tracing_enabled", False)),
         "logging": lr6.get("logging_profile", "unknown"),
-        "requests": phase.get("requests", 0),
-        "rps": phase.get("rps", 0),
-        "p50_ms": phase.get("p50_ms", 0),
-        "p95_ms": phase.get("p95_ms", 0),
-        "p99_ms": phase.get("p99_ms", 0),
-        "unexpected_errors": phase.get("errors_unexpected", 0),
-        "api_cpu_median_pct": cpu.get("median", 0),
-        "api_cpu_mean_pct": cpu.get("mean", 0),
-        "api_ram_median_mib": ram.get("median", 0),
-        "api_ram_mean_mib": ram.get("mean", 0),
-        "spans_total": traces.get("spans_total", 0),
-        "spans_per_second": traces.get("spans_per_second", 0),
-        "span_p50_micros": (traces.get("duration_micros") or {}).get("p50", 0),
-        "span_p95_micros": (traces.get("duration_micros") or {}).get("p95", 0),
-        "trace_bytes": traces.get("file_bytes", 0),
-        "monitoring_cpu_mean_pct_sum": round(sum(mon_cpu), 3),
-        "monitoring_ram_mean_mib_sum": round(sum(mon_mem), 3),
+        "validated": bool(valid and valid.get("ok")),
+        "main_phase": phase.get("phase"),
+        "requests_total": requests_total,
+        "api_cpu_seconds_generator_window": cpu_seconds,
+        "api_cpu_ms_per_request": cpu_seconds * 1000 / requests_total if cpu_seconds is not None and requests_total else None,
+        "requests": phase.get("requests"),
+        "rps": phase.get("rps"),
+        "p50_ms": phase.get("p50_ms"),
+        "p95_ms": phase.get("p95_ms"),
+        "p99_ms": phase.get("p99_ms"),
+        "unexpected_errors": phase.get("errors_unexpected"),
+        "api_cpu_median_pct": cpu.get("median"),
+        "api_cpu_mean_pct": cpu.get("mean"),
+        "api_ram_median_mib": ram.get("median"),
+        "api_ram_mean_mib": ram.get("mean"),
+        "spans_total": traces.get("spans_total"),
+        "spans_per_second": traces.get("spans_per_second"),
+        "span_p50_micros": (traces.get("duration_micros") or {}).get("p50"),
+        "span_p95_micros": (traces.get("duration_micros") or {}).get("p95"),
+        "trace_bytes": traces.get("file_bytes"),
+        "monitoring_cpu_mean_pct_sum": round(sum(mon_cpu), 3) if mon_cpu and all(x is not None for x in mon_cpu) else None,
+        "monitoring_ram_mean_mib_sum": round(sum(mon_mem), 3) if mon_mem and all(x is not None for x in mon_mem) else None,
         "monitoring_containers": len(mon),
-        "actuator_tracing_spans": last_app.get("tracing_spans_total", 0),
-        "actuator_tracing_export_cpu_s": last_app.get("tracing_export_cpu_seconds", 0),
-        "actuator_tracing_export_allocated_bytes": last_app.get("tracing_export_allocated_bytes", 0),
-        "actuator_tracing_export_bytes": last_app.get("tracing_export_bytes", 0),
+        "actuator_tracing_spans": last_app.get("tracing_spans_total"),
+        "actuator_tracing_export_cpu_s": last_app.get("tracing_export_cpu_seconds") if last_app.get("tracing_export_cpu_unavailable") == 0 else None,
+        "actuator_tracing_export_allocated_bytes": last_app.get("tracing_export_allocated_bytes") if last_app.get("tracing_export_allocation_unavailable") == 0 else None,
+        "actuator_tracing_export_bytes": last_app.get("tracing_export_bytes"),
+        "actuator_tracing_export_failures": last_app.get("tracing_export_failures"),
     }
 
 
@@ -111,94 +121,61 @@ def lr6_variant(lr6, cfg):
 
 
 def collect_measurements(directory):
-    """Замеры CI-режима (`resources-*.json` + `tracing-overhead-*.json`).
-
-    Джоба `tracing-vidayapi` не запускает нагрузочный стенд ЛР4: она гоняет
-    `TracingOverheadTest` в четырёх режимах и кладёт рядом `resources-<label>.json`
-    (CPU/RAM процесса теста), `tracing-overhead-<label>.json` (ресурсы
-    create/end/export спана) и `traces-<label>.ndjson`. Эти файлы не содержат
-    `metadata.json`, поэтому для них отдельная сводка, а не матричные прогоны.
-    """
     out = []
-    if not os.path.isdir(directory):
-        return out
     for name in sorted(os.listdir(directory)):
         if not (name.startswith("resources-") and name.endswith(".json")):
             continue
-        label = name[len("resources-"):-len(".json")]
-        res = load_json(os.path.join(directory, name)) or {}
-        overhead = load_json(os.path.join(directory, f"tracing-overhead-{label}.json")) or {}
-        trace_file = os.path.join(directory, f"traces-{label}.ndjson")
-        spans_in_file = 0
-        if os.path.exists(trace_file):
-            with open(trace_file, "r", encoding="utf-8") as fh:
-                spans_in_file = sum(1 for line in fh if line.strip())
-        on = overhead.get("tracing_on", {})
-        off = overhead.get("tracing_off_noop", {})
-        exporter = overhead.get("exporter", {})
-        out.append({
-            "label": label,
-            "wall_seconds": res.get("wall_seconds", 0),
-            "cpu_seconds": res.get("cpu_seconds", 0),
-            "cpu_percentage_of_one_core": res.get("cpu_percentage_of_one_core", 0),
-            "rss_max_mib": round(res.get("rss_max_bytes", 0) / (1024 * 1024), 1),
-            "rss_mean_mib": round(res.get("rss_mean_bytes", 0) / (1024 * 1024), 1),
-            "exit_code": res.get("exit_code", None),
-            "spans_in_file": spans_in_file,
-            "span_cpu_nanos_on": on.get("cpu_nanos_per_span", 0),
-            "span_cpu_nanos_off": off.get("cpu_nanos_per_span", 0),
-            "span_alloc_bytes_on": on.get("allocated_bytes_per_span", 0),
-            "span_alloc_bytes_off": off.get("allocated_bytes_per_span", 0),
-            "export_cpu_nanos": exporter.get("cpu_nanos", 0),
-            "export_allocated_bytes": exporter.get("allocated_bytes", 0),
-            "export_bytes": exporter.get("bytes", 0),
-        })
+        res = load_json(os.path.join(directory, name))
+        # Old CI measured Gradle and is not comparable; never reinterpret it.
+        if not res or "measurement_scope" not in res:
+            continue
+        res["rss_max_mib"] = res["rss_max_bytes"] / 1048576
+        out.append(res)
     return out
 
 
 def pct_change(value, baseline):
-    if not baseline:
+    if value is None or baseline is None or baseline == 0:
         return None
     return round((value - baseline) / baseline * 100.0, 2)
 
 
+def delta(value, baseline):
+    return round(value - baseline, 3) if value is not None and baseline is not None else None
+
+
 def compare(runs):
-    out = []
+    def pair(after, before):
+        if not after or not before:
+            return None
+        return {
+            "api_cpu_median_pct_delta": delta(after.get("api_cpu_median_pct"), before.get("api_cpu_median_pct")),
+            "api_cpu_median_pct_change": pct_change(after.get("api_cpu_median_pct"), before.get("api_cpu_median_pct")),
+            "api_ram_median_mib_delta": delta(after.get("api_ram_median_mib"), before.get("api_ram_median_mib")),
+            "api_cpu_ms_per_request_delta": delta(after.get("api_cpu_ms_per_request"), before.get("api_cpu_ms_per_request")),
+            "rps_change": pct_change(after.get("rps"), before.get("rps")),
+            "p95_ms_change": pct_change(after.get("p95_ms"), before.get("p95_ms")),
+        }
     by_scenario = {}
     for run in runs:
-        by_scenario.setdefault(run["scenario"], {})[run["variant"]] = run
-    for scenario, variants in by_scenario.items():
-        base = variants.get("off-default", {})
-        on = variants.get("on-default", {})
-        off_ext = variants.get("off-extended", {})
-        on_ext = variants.get("on-extended", {})
-        out.append({
-            "scenario": scenario,
-            "tracing_cost_default": {
-                "api_cpu_median_pct_delta": round(on.get("api_cpu_median_pct", 0) - base.get("api_cpu_median_pct", 0), 3),
-                "api_cpu_median_pct_change": pct_change(on.get("api_cpu_median_pct", 0), base.get("api_cpu_median_pct", 0)),
-                "api_ram_median_mib_delta": round(on.get("api_ram_median_mib", 0) - base.get("api_ram_median_mib", 0), 3),
-                "rps_change": pct_change(on.get("rps", 0), base.get("rps", 0)),
-                "p95_ms_change": pct_change(on.get("p95_ms", 0), base.get("p95_ms", 0)),
-            } if on and base else None,
-            "tracing_cost_extended": {
-                "api_cpu_median_pct_delta": round(on_ext.get("api_cpu_median_pct", 0) - off_ext.get("api_cpu_median_pct", 0), 3),
-                "api_ram_median_mib_delta": round(on_ext.get("api_ram_median_mib", 0) - off_ext.get("api_ram_median_mib", 0), 3),
-            } if on_ext and off_ext else None,
-            "extended_logging_cost": {
-                "api_cpu_median_pct_delta": round(off_ext.get("api_cpu_median_pct", 0) - base.get("api_cpu_median_pct", 0), 3),
-                "api_ram_median_mib_delta": round(off_ext.get("api_ram_median_mib", 0) - base.get("api_ram_median_mib", 0), 3),
-                "rps_change": pct_change(off_ext.get("rps", 0), base.get("rps", 0)),
-            } if off_ext and base else None,
-            "spans_exported_with_tracing": [on.get("spans_total", 0), on_ext.get("spans_total", 0)],
-        })
-    return out
+        if not run["validated"]:
+            continue  # historical/incomplete results do not enter new comparisons
+        variants = by_scenario.setdefault(run["scenario"], {})
+        if run["variant"] in variants:
+            raise ValueError(f"Duplicate configuration {run['scenario']} / {run['variant']}")
+        variants[run["variant"]] = run
+    return [{"scenario": scenario,
+             "tracing_cost_default": pair(v.get("on-default"), v.get("off-default")),
+             "tracing_cost_extended": pair(v.get("on-extended"), v.get("off-extended")),
+             "extended_logging_cost": pair(v.get("off-extended"), v.get("off-default")),
+             "extended_logging_cost_tracing_on": pair(v.get("on-extended"), v.get("on-default")),
+             "spans_exported_with_tracing": [v.get("on-default", {}).get("spans_total"), v.get("on-extended", {}).get("spans_total")]}
+            for scenario, v in by_scenario.items()]
 
 
 def microbenchmark(results_dir):
     candidates = [
         os.path.join(results_dir, "tracing-overhead.json"),
-        os.path.join("presentation", "build", "lr6", "tracing-overhead.json"),
     ]
     for path in candidates:
         data = load_json(path)
@@ -209,7 +186,7 @@ def microbenchmark(results_dir):
 
 
 def fmt(value, digits=2):
-    return f"{float(value):.{digits}f}"
+    return "—" if value is None else f"{float(value):.{digits}f}"
 
 
 def markdown(report):
@@ -222,51 +199,32 @@ def markdown(report):
     if measurements:
         lines.append("## 0. Замеры тестов трассировки (CI-режим)")
         lines.append("")
-        lines.append("`TracingOverheadTest` в четырёх режимах: CPU/RAM процесса теста "
-                     "и ресурсы create/end/export спана.")
+        lines.append("Один bootJar, четыре свежих JVM; одинаковое число HTTP GET + одинаковая пауза экспорта. CPU/RSS только JVM приложения, не Gradle. RSS — максимум наблюдаемых отсчётов.")
         lines.append("")
-        lines.append("| label | wall, с | CPU, с | CPU, % 1 ядра | RSS max, MiB | спанов в файле | CPU/спан ON, нс | CPU/спан OFF, нс | alloc/спан ON, байт |")
+        lines.append("| label | HTTP requests | wall, с | CPU, с | CPU мс/запрос | RSS max, MiB | спанов всего | HTTP traceId совпало | request logs |")
         lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
         for m in measurements:
-            lines.append(
-                f"| {m['label']} | {fmt(m['wall_seconds'], 1)} | {fmt(m['cpu_seconds'], 1)} | "
-                f"{fmt(m['cpu_percentage_of_one_core'], 1)} | {fmt(m['rss_max_mib'], 1)} | "
-                f"{m['spans_in_file']} | {m['span_cpu_nanos_on']} | {m['span_cpu_nanos_off']} | "
-                f"{m['span_alloc_bytes_on']} |"
-            )
+            lines.append(f"| {m['label']} | {m['requests']} | {fmt(m['wall_seconds'], 2)} | {fmt(m['cpu_seconds'], 2)} | {fmt(m['cpu_ms_per_request'], 3)} | {fmt(m['rss_max_mib'], 1)} | {m['spans_in_file']} | {m['http_traces_matched']} | {m['request_log_lines']} |")
         lines.append("")
     lines.append("## 1. Все прогоны")
     lines.append("")
-    lines.append("| run | сценарий | вариант | запросов | RPS | p95, мс | CPU API median, % | RAM API median, MiB | спанов | спанов/с |")
-    lines.append("|---|---|---|---:|---:|---:|---:|---:|---:|---:|")
+    lines.append("RPS/p95 и `запросов в фазе` относятся к фазе с максимальным числом запросов; CPU/RAM и CPU на запрос — к целому прогону. CPU time включает окно запуска генератора; не точный таймер каждого HTTP-запроса.")
+    lines.append("")
+    lines.append("| run | сценарий | вариант | фаза | запросов в фазе | всего запросов | RPS | p95, мс | CPU API median, % | RAM API median, MiB | CPU с | CPU мс/запрос | спанов | проверен |")
+    lines.append("|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
     for run in report["runs"]:
-        lines.append(
-            "| {run_id} | {scenario} | {variant} | {requests} | {rps} | {p95} | {cpu} | {ram} | {spans} | {sps} |".format(
-                run_id=run["run_id"], scenario=run["scenario"], variant=run["variant"],
-                requests=run["requests"], rps=fmt(run["rps"], 1), p95=fmt(run["p95_ms"], 1),
-                cpu=fmt(run["api_cpu_median_pct"], 1), ram=fmt(run["api_ram_median_mib"], 1),
-                spans=run["spans_total"], sps=fmt(run["spans_per_second"], 1),
-            )
-        )
+        lines.append(f"| {run['run_id']} | {run['scenario']} | {run['variant']} | {run['main_phase']} | {run['requests']} | {run['requests_total']} | {fmt(run['rps'], 1)} | {fmt(run['p95_ms'], 1)} | {fmt(run['api_cpu_median_pct'], 1)} | {fmt(run['api_ram_median_mib'], 1)} | {fmt(run['api_cpu_seconds_generator_window'])} | {fmt(run['api_cpu_ms_per_request'], 3)} | {run['spans_total']} | {run['validated']} |")
     lines.append("")
-    lines.append("## 2. Различия относительно `off-default`")
+    lines.append("## 2. Попарные сравнения (только проверенные прогоны)")
     lines.append("")
-    lines.append("| сценарий | ΔCPU (трассировка) | ΔRAM MiB (трассировка) | ΔRPS % | Δp95 % | ΔCPU (расш. логи) | ΔRAM MiB (расш. логи) |")
-    lines.append("|---|---:|---:|---:|---:|---:|---:|")
+    lines.append("| сценарий | сравнение | ΔCPU п.п. | ΔRAM MiB | ΔCPU мс/запрос | ΔRPS % | Δp95 % |")
+    lines.append("|---|---|---:|---:|---:|---:|---:|")
     for row in report["comparisons"]:
-        tracing = row.get("tracing_cost_default") or {}
-        logging = row.get("extended_logging_cost") or {}
-        lines.append(
-            "| {s} | {dcpu} | {dram} | {drps} | {dp95} | {lcpu} | {ldram} |".format(
-                s=row["scenario"],
-                dcpu=fmt(tracing.get("api_cpu_median_pct_delta", 0), 2),
-                dram=fmt(tracing.get("api_ram_median_mib_delta", 0), 2),
-                drps=fmt(tracing.get("rps_change", 0) or 0, 2),
-                dp95=fmt(tracing.get("p95_ms_change", 0) or 0, 2),
-                lcpu=fmt(logging.get("api_cpu_median_pct_delta", 0), 2),
-                ldram=fmt(logging.get("api_ram_median_mib_delta", 0), 2),
-            )
-        )
+        for key in ("tracing_cost_default", "tracing_cost_extended", "extended_logging_cost", "extended_logging_cost_tracing_on"):
+            d = row[key]
+            if d is None:
+                continue
+            lines.append(f"| {row['scenario']} | {key} | {fmt(d['api_cpu_median_pct_delta'])} | {fmt(d['api_ram_median_mib_delta'])} | {fmt(d['api_cpu_ms_per_request_delta'], 3)} | {fmt(d['rps_change'])} | {fmt(d['p95_ms_change'])} |")
     lines.append("")
     lines.append("## 3. Ресурсы средств мониторинга ЛР4")
     lines.append("")
@@ -302,7 +260,7 @@ def markdown(report):
                      f"записано {exp.get('bytes', 0)} байт, спанов {exp.get('spans', 0)}")
         lines.append(f"- Источник: `{micro.get('source', '')}`")
     else:
-        lines.append("- Микро-замер не найден (запустите `:presentation:test --tests com.vidayapi.lr6.TracingOverheadTest`).")
+        lines.append("- Микро-замер не найден (запустите `:presentation:testLr6Overhead`).")
     lines.append("")
     return "\n".join(lines)
 
@@ -312,6 +270,7 @@ def main():
     parser.add_argument("--results-dir", default="docs/lr6-results")
     parser.add_argument("--out", default="docs/lr6-results/report.json")
     parser.add_argument("--markdown", default="docs/lr6-results/report.md")
+    parser.add_argument("--ci", action="store_true", help="Require all four HTTP integration results and the microbenchmark")
     args = parser.parse_args()
 
     runs = []
@@ -331,11 +290,15 @@ def main():
         "comparisons": compare(runs),
         "microbenchmark": microbenchmark(args.results_dir),
         "notes": [
-            "CPU API нормализован к эффективному лимиту контейнера (100% = все доступные ядра).",
-            "Мониторинг изолирован на отдельных cpuset; его CPU% — доля одного ядра хоста.",
-            "Для сопоставимости все варианты используют один образ, сид и warmup.",
+            "CPU API нормализован к эффективному лимиту контейнера (100% = все доступные ядра). При насыщении сравнивайте CPU time на запрос и RPS.",
+            "Мониторинг изолирован на отдельных cpuset; его CPU% — доля одного ядра хоста; замеры включают подготовку и завершение стенда. Actuator-счётчики накопительные и могут включать прогрев.",
+            "Для сопоставимости все варианты используют один образ, сид и warmup. Allocation не равен RSS. Потери очереди OTel не измеряются файловым экспортёром.",
         ],
     }
+    if args.ci:
+        expected = {f"{m}-{t}" for m in ("default", "extended") for t in ("false", "true")}
+        if {m["label"] for m in report["measurements"] if m["exit_code"] == 0} != expected or not report["microbenchmark"]:
+            raise SystemExit("Incomplete LR6 CI results")
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(report, fh, ensure_ascii=False, indent=2)

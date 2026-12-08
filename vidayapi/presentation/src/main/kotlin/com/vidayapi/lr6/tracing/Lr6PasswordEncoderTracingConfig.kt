@@ -32,6 +32,7 @@ class Lr6PasswordEncoderTracingConfig {
             val observation = Observation.createNotStarted("lr6.password.check", observationRegistry)
                 .lowCardinalityKeyValue("password.operation", "matches")
             observation.start()
+            val scope = observation.openScope()
             try {
                 val matched = delegate.matches(rawPassword, encodedPassword)
                 observation.lowCardinalityKeyValue("password.matched", matched.toString())
@@ -40,6 +41,7 @@ class Lr6PasswordEncoderTracingConfig {
                 observation.error(t)
                 throw t
             } finally {
+                scope.close()
                 observation.stop()
             }
         }

@@ -38,7 +38,7 @@ services:
     cpuset: "${LT_DB_CPUSET:-4,5}"
     mem_limit: 768m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U viday_admin_user -d viday"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U viday_admin_user -d viday"]
       interval: 3s
       timeout: 3s
       retries: 60
@@ -105,8 +105,7 @@ services:
       VIDAY_CONSOLE_ENABLED: "false"
       # ЛР6: режим логирования и трассировки — единственные отличия между
       # вариантами одного и того же образа/сида/нагрузки.
-      # Логи по умолчанию не должны искажать дисковую нагрузку и CPU на стенде;
-      # в расширенном режиме LR6-скрипт задаёт LT_LOG_FILE=/traces/...
+      # Для ЛР6 оба режима используют одинаковый файловый sink.
       # Раньше уровни задавались LOGGING_LEVEL_*=WARN прямо здесь, из-за чего
       # профиль ЛР6 не мог их переопределить. Теперь "тихий" режим ЛР4 вынесен
       # в профиль lr4-quiet, а ЛР6 использует lr6-default / lr6-extended.

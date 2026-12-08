@@ -1,6 +1,5 @@
 # ЛР6: базовый (по умолчанию) режим логирования.
-# Один информационный уровень, без параметризованных SQL-логов и без файла
-# (в LoadTest Compose файл направляется в /dev/null через LOGGING_FILE_NAME).
+# Базовый профиль: INFO/WARN, такой же файловый sink как в extended.
 viday:
   logging:
     extended: false
@@ -14,6 +13,22 @@ logging:
     org.hibernate: WARN
     redis: WARN
     io.lettuce: WARN
+    org.springframework.web: WARN
+    org.springframework.web.servlet: WARN
+    org.springframework.web.filter.CommonsRequestLoggingFilter: WARN
+    org.springframework.security: WARN
+    org.springframework.jdbc: WARN
+    org.springframework.jdbc.datasource: WARN
+    org.springframework.boot.web.embedded.tomcat: WARN
+    org.springframework.data.redis: WARN
+    org.springframework.cache: WARN
+    org.springframework.web.multipart: WARN
+    org.apache.coyote: WARN
+    org.apache.tomcat: WARN
+    org.hibernate.SQL: WARN
+    org.hibernate.type.descriptor.sql.BasicBinder: WARN
+    redis.clients.jedis: WARN
+    io.lettuce.core: WARN
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
     file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"

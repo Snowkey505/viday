@@ -8,7 +8,7 @@ FROM gradle:8.14-jdk17
 ARG NODE_VERSION=22.22.0
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-client curl jq xz-utils \
+    && apt-get install -y --no-install-recommends postgresql-client curl jq xz-utils python3 \
     && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
         | tar -xJ -C /usr/local --strip-components=1 \
     && rm -rf /var/lib/apt/lists/* \

@@ -48,6 +48,7 @@ def main():
 
     durations = sorted(int(s.get("durationMicros", 0)) for s in spans)
     names = collections.Counter(s.get("name", "-") for s in spans)
+    kinds = collections.Counter(s.get("kind", "-") for s in spans)
     statuses = collections.Counter(s.get("status", "-") for s in spans)
     services = collections.Counter(s.get("service", "-") for s in spans)
     traces = collections.Counter(s.get("traceId", "") for s in spans)
@@ -74,6 +75,7 @@ def main():
         "root_spans": len(spans) - child_spans,
         "traces_with_multiple_spans": sum(1 for n in traces.values() if n > 1),
         "status_counts": dict(statuses),
+        "kind_counts": dict(kinds),
         "service_counts": dict(services),
         "top_span_names": [{"name": k, "count": v} for k, v in names.most_common(15)],
         "duration_micros": {
@@ -94,7 +96,7 @@ def main():
         json.dump(summary, fh, ensure_ascii=False, indent=2)
         fh.write("\n")
     print(f"[lr6-traces] {len(spans)} spans, {len(traces)} traces -> {args.out}")
-    return 0 if spans else 1
+    return 0 if spans and not malformed else 1
 
 
 if __name__ == "__main__":

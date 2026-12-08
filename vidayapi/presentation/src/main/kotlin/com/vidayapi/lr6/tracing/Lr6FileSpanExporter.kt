@@ -43,14 +43,16 @@ class Lr6FileSpanExporter(
     private val bytesLocal = AtomicLong()
     private val cpuNanosLocal = AtomicLong()
     private val allocatedLocal = AtomicLong()
-    private val droppedLocal = AtomicLong()
     private val failuresLocal = AtomicLong()
+    private val cpuUnavailable = AtomicLong()
+    private val allocationUnavailable = AtomicLong()
 
     private val spansCounter = counter(meterRegistry, "viday_tracing_spans_total", "Spans exported to NDJSON")
     private val bytesCounter = counter(meterRegistry, "viday_tracing_export_bytes_total", "Bytes written by span exporter")
     private val cpuCounter = counter(meterRegistry, "viday_tracing_export_cpu_seconds_total", "Thread CPU time spent in span export")
     private val allocationCounter = counter(meterRegistry, "viday_tracing_export_allocated_bytes_total", "Bytes allocated while exporting spans")
-    private val droppedCounter = counter(meterRegistry, "viday_tracing_dropped_spans_total", "Spans dropped by the exporter")
+    private val cpuUnavailableCounter = counter(meterRegistry, "viday_tracing_export_cpu_unavailable_total", "Batches without thread CPU measurement")
+    private val allocationUnavailableCounter = counter(meterRegistry, "viday_tracing_export_allocation_unavailable_total", "Batches without allocation measurement")
     private val failureCounter = counter(meterRegistry, "viday_tracing_export_failures_total", "Failed span export batches")
 
     private val threadBean = ManagementFactory.getThreadMXBean()
@@ -73,7 +75,7 @@ class Lr6FileSpanExporter(
                     val line = spanToJson(span)
                     out.write(line)
                     out.write('\n'.code)
-                    written += line.length + 1
+                    written += line.toByteArray(Charsets.UTF_8).size + 1L
                 }
                 // Фиксируем батч на диске: после прогона/теста файл можно читать сразу,
                 // не дожидаясь закрытия приложения.
@@ -112,16 +114,13 @@ class Lr6FileSpanExporter(
         "bytes" to bytesLocal.get(),
         "cpu_nanos" to cpuNanosLocal.get(),
         "allocated_bytes" to allocatedLocal.get(),
-        "dropped" to droppedLocal.get(),
+        // BatchSpanProcessor queue drops are not observable in this exporter.
+        "cpu_measurement_available" to (if (cpuUnavailable.get() == 0L) 1L else 0L),
+        "allocation_measurement_available" to (if (allocationUnavailable.get() == 0L) 1L else 0L),
         "failures" to failuresLocal.get(),
     )
 
     fun outputFile(): File = output
-
-    fun dropSpan() {
-        droppedLocal.incrementAndGet()
-        droppedCounter?.increment()
-    }
 
     private fun openWriter(): BufferedWriter {
         var out = writer
@@ -138,16 +137,26 @@ class Lr6FileSpanExporter(
         val allocated = delta(allocatedBytes(Thread.currentThread().id), allocatedBefore)
         spansLocal.addAndGet(count)
         bytesLocal.addAndGet(bytes)
-        cpuNanosLocal.addAndGet(cpu)
-        allocatedLocal.addAndGet(allocated)
+        if (cpu >= 0) {
+            cpuNanosLocal.addAndGet(cpu)
+            cpuCounter?.increment(cpu / 1_000_000_000.0)
+        } else {
+            cpuUnavailable.incrementAndGet()
+            cpuUnavailableCounter?.increment()
+        }
+        if (allocated >= 0) {
+            allocatedLocal.addAndGet(allocated)
+            allocationCounter?.increment(allocated.toDouble())
+        } else {
+            allocationUnavailable.incrementAndGet()
+            allocationUnavailableCounter?.increment()
+        }
         spansCounter?.increment(count.toDouble())
         bytesCounter?.increment(bytes.toDouble())
-        cpuCounter?.increment(cpu / 1_000_000_000.0)
-        allocationCounter?.increment(allocated.toDouble())
     }
 
     private fun delta(now: Long, before: Long): Long =
-        if (now >= 0 && before >= 0 && now >= before) now - before else 0
+        if (now >= 0 && before >= 0 && now >= before) now - before else -1
 
     private fun threadCpuNanos(threadId: Long): Long = try {
         threadBean.getThreadCpuTime(threadId)

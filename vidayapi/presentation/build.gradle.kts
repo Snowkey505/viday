@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     kotlin("jvm")
     kotlin("plugin.spring")
@@ -71,4 +73,15 @@ tasks.bootJar {
     archiveVersion.set("1.0.0")
 
     isEnabled = true
+}
+
+// ЛР6: повторяем только микробенчмарк, а не компиляцию зависимостей.
+tasks.register<Test>("testLr6Overhead") {
+    group = "verification"
+    dependsOn(tasks.named("testClasses"))
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform()
+    filter { includeTestsMatching("com.vidayapi.lr6.TracingOverheadTest") }
+    outputs.upToDateWhen { false }
 }

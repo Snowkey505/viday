@@ -414,7 +414,7 @@ def read_app_samples(path, run_id, run_start, run_end):
     return samples
 
 
-def read_resources(path, run_id, run_start, run_end, cpu_limits=None):
+def read_resources(path, run_id, run_start, run_end, cpu_limits=None, margin_s=15):
     """Возвращает {component: [samples]}; CPU нормализован к лимиту контейнера."""
     cpu_limits = cpu_limits or {}
     by_component = defaultdict(list)
@@ -429,7 +429,7 @@ def read_resources(path, run_id, run_start, run_end, cpu_limits=None):
             if obj.get("run_id") != run_id:
                 continue
             ts = parse_time(obj.get("ts"))
-            if ts < run_start - 15 or ts > run_end + 15:
+            if ts < run_start - margin_s or ts > run_end + margin_s:
                 continue
             component = obj.get("component") or "unknown"
             raw_cpu = float(obj.get("cpu_percent") or 0.0)
@@ -648,6 +648,7 @@ def build_report(args, metadata, records, vus_points):
 
     resources = read_resources(
         args.samples, args.run_id, run_start, run_end, resource_cpu_limits(metadata),
+        margin_s=0 if (metadata.get("config") or {}).get("lr6", {}).get("series") else 15,
     )
     app_samples = read_app_samples(args.app_samples, args.run_id, run_start, run_end)
     resource_components = {}

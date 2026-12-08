@@ -43,6 +43,7 @@ VARIANT_KEY = """(
 )"""
 
 FILTERS = """r.config ? 'lr6'
+  AND r.config->'lr6'->>'series' = (SELECT x.config->'lr6'->>'series' FROM lt_runs x WHERE x.config->'lr6'->>'series' IS NOT NULL GROUP BY x.config->'lr6'->>'series' HAVING count(DISTINCT x.run_id) = 24 ORDER BY max(x.started_at) DESC LIMIT 1)
   AND COALESCE(r.config->>'workload', 'auth') = 'auth'
   AND ('$scenario' = '*' OR {scenario} = '$scenario')
   AND ('$variant' = '*' OR {variant} = '$variant')""".format(
@@ -52,10 +53,12 @@ FILTERS = """r.config ? 'lr6'
 RUN = """(SELECT COALESCE(
   (SELECT r.run_id FROM lt_runs r
     WHERE r.run_id = NULLIF('$run', '') AND r.config ? 'lr6'
+  AND r.config->'lr6'->>'series' = (SELECT x.config->'lr6'->>'series' FROM lt_runs x WHERE x.config->'lr6'->>'series' IS NOT NULL GROUP BY x.config->'lr6'->>'series' HAVING count(DISTINCT x.run_id) = 24 ORDER BY max(x.started_at) DESC LIMIT 1)
       AND ('$scenario' = '*' OR {scenario} = '$scenario')
       AND ('$variant' = '*' OR {variant} = '$variant')),
   (SELECT r.run_id FROM lt_runs r
     WHERE r.config ? 'lr6'
+  AND r.config->'lr6'->>'series' = (SELECT x.config->'lr6'->>'series' FROM lt_runs x WHERE x.config->'lr6'->>'series' IS NOT NULL GROUP BY x.config->'lr6'->>'series' HAVING count(DISTINCT x.run_id) = 24 ORDER BY max(x.started_at) DESC LIMIT 1)
       AND ('$scenario' = '*' OR {scenario} = '$scenario')
       AND ('$variant' = '*' OR {variant} = '$variant')
     ORDER BY r.started_at DESC LIMIT 1)))""".format(
@@ -66,6 +69,7 @@ RUN = """(SELECT COALESCE(
 # строятся по всем run_id, а не только по выбранному.
 RUN_SET = """(SELECT r.run_id FROM lt_runs r
   WHERE r.config ? 'lr6'
+  AND r.config->'lr6'->>'series' = (SELECT x.config->'lr6'->>'series' FROM lt_runs x WHERE x.config->'lr6'->>'series' IS NOT NULL GROUP BY x.config->'lr6'->>'series' HAVING count(DISTINCT x.run_id) = 24 ORDER BY max(x.started_at) DESC LIMIT 1)
     AND ('$scenario' = '*' OR {scenario} = '$scenario')
     AND ('$variant' = '*' OR {variant} = '$variant'))""".format(
     scenario=SCENARIO_KEY, variant=VARIANT_KEY,
@@ -699,7 +703,7 @@ def main():
 
     dashboard = {
         "id": None, "uid": DASH_UID,
-        "title": "ЛР6: трассировка и логирование — сравнение ресурсов (6 сценариев × 4 конфигурации)",
+        "title": "ЛР6: трассировка и логирование — последняя полная серия (6 × 4)",
         "tags": ["lr6", "tracing", "opentelemetry", "loadtest", "grafana"],
         "timezone": "browser", "editable": True, "graphTooltip": 1,
         "schemaVersion": 39, "refresh": "1m",
@@ -762,6 +766,7 @@ def main():
 SELECT r.run_id AS "__value", r.run_id AS "__text"
 FROM lt_runs r
 WHERE r.config ? 'lr6'
+  AND r.config->'lr6'->>'series' = (SELECT x.config->'lr6'->>'series' FROM lt_runs x WHERE x.config->'lr6'->>'series' IS NOT NULL GROUP BY x.config->'lr6'->>'series' HAVING count(DISTINCT x.run_id) = 24 ORDER BY max(x.started_at) DESC LIMIT 1)
   AND ('$scenario' = '*' OR {SCENARIO_KEY} = '$scenario')
   AND ('$variant' = '*' OR {VARIANT_KEY} = '$variant')
 ORDER BY r.started_at DESC

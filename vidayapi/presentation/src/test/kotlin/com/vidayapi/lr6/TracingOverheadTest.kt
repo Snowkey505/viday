@@ -33,17 +33,27 @@ class TracingOverheadTest {
 
         val registry = SimpleMeterRegistry()
         val exporter = Lr6FileSpanExporter(traceFile.absolutePath, registry)
-        val sdk = Lr6TracingSupport.build(exporter, scheduleDelayMs = 100)
+        val sdk = Lr6TracingSupport.build(exporter, scheduleDelayMs = 100, maxQueueSize = 32_768)
 
-        val warmup = 200
-        val iterations = 2_000
-        createSpans(sdk, warmup)
-        val on = measure { createSpans(sdk, iterations) }
-        sdk.flushAndClose()
-
+        val warmup = 2_000
+        val iterations = 10_000
+        val rounds = 4
         val noop = Lr6TracingSupport.noop()
+        createSpans(sdk, warmup)
         createSpans(noop, warmup)
-        val off = measure { createSpans(noop, iterations) }
+        var on = Measurement(0, 0, 0)
+        var off = Measurement(0, 0, 0)
+        repeat(rounds) { round ->
+            val count = iterations / rounds
+            if (round % 2 == 0) {
+                on += measure { createSpans(sdk, count) }
+                off += measure { createSpans(noop, count) }
+            } else {
+                off += measure { createSpans(noop, count) }
+                on += measure { createSpans(sdk, count) }
+            }
+        }
+        sdk.flushAndClose()
 
         val lines = traceFile.readLines().filter { it.startsWith("{") }
         assertEquals(warmup + iterations, lines.size, "каждый созданный спан должен попасть в NDJSON")
@@ -62,6 +72,10 @@ class TracingOverheadTest {
         )
         reportFile.writeText(json)
 
+        assertEquals(0L, stats.getValue("failures"))
+        assertEquals(traceFile.length(), stats.getValue("bytes"))
+        assertEquals(1L, stats.getValue("cpu_measurement_available"))
+        assertEquals(1L, stats.getValue("allocation_measurement_available"))
         assertTrue(stats.getValue("cpu_nanos") >= 0, "CPU экспортёра учитывается отдельно")
         assertTrue(on.cpuNanos >= 0 && off.cpuNanos >= 0)
     }
@@ -81,18 +95,29 @@ class TracingOverheadTest {
         val cpuNanos: Long,
         val wallNanos: Long,
         val allocatedBytes: Long,
-    )
+    ) {
+        operator fun plus(other: Measurement) = Measurement(
+            cpuNanos + other.cpuNanos, wallNanos + other.wallNanos, allocatedBytes + other.allocatedBytes,
+        )
+    }
 
     private fun measure(block: () -> Unit): Measurement {
         val thread = Thread.currentThread()
         val bean = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        check(bean.isThreadCpuTimeSupported && bean.isThreadAllocatedMemorySupported) {
+            "ThreadMXBean CPU/allocation measurement is unavailable"
+        }
+        if (!bean.isThreadCpuTimeEnabled) bean.isThreadCpuTimeEnabled = true
+        if (!bean.isThreadAllocatedMemoryEnabled) bean.isThreadAllocatedMemoryEnabled = true
         val cpu0 = bean.getThreadCpuTime(thread.id)
         val alloc0 = bean.getThreadAllocatedBytes(thread.id)
+        check(cpu0 >= 0 && alloc0 >= 0)
         val wall0 = System.nanoTime()
         block()
         val wall = System.nanoTime() - wall0
         val cpu = bean.getThreadCpuTime(thread.id) - cpu0
         val allocated = bean.getThreadAllocatedBytes(thread.id) - alloc0
+        check(cpu >= 0 && allocated >= 0)
         return Measurement(cpu, wall, allocated)
     }
 

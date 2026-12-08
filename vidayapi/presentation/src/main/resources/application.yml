@@ -118,6 +118,10 @@ management:
   # ЛР6: 100% sampling в сравнении "трассировка вкл/выкл"; batch-настройки
   # определяют накладные расходы экспортёра и собраны в метрики viday_tracing_*.
   tracing:
+    export:
+      enabled: ${VIDAY_TRACING_ENABLED:false}
+      otlp:
+        enabled: false
     sampling:
       probability: ${VIDAY_TRACING_SAMPLING:1.0}
   opentelemetry:

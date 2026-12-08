@@ -248,31 +248,18 @@ step_report() {
 # спанами и замеры CPU/RAM уходят артефактами CI. Четыре комбинации дают
 # сравнение "трассировка вкл/выкл" и "логирование по умолчанию/расширенное".
 step_lr6() {
-  section_start lr6 "ЛР6: трассировка и логирование + замеры ресурсов"
+  section_start lr6 "ЛР6: микробенчмарк и HTTP-тесты приложения в 4 режимах"
   local out="$ROOT/presentation/build/lr6"
-  mkdir -p "$out"
-  local mode tracing label
-  for mode in default extended; do
-    for tracing in false true; do
-      label="${mode}-${tracing}"
-      echo "### [lr6] mode=$mode tracing=$tracing ($(date +%T))"
-      # $GRADLE — строка "bash /workspace/scripts/gradle-retry.sh": её НЕЛЬЗЯ
-      # заключать в кавычки, иначе env получит одно «имя программы» с пробелами.
-      python3 "$ROOT/scripts/lr6-measure-command.py" \
-        --out "$out/resources-${label}.json" --label "$label" -- \
-        env VIDAY_TRACING_ENABLED="$tracing" \
-            VIDAY_LR6_OUT_DIR="$out" \
-            VIDAY_TRACING_FILE="$out/traces-${label}.ndjson" \
-            SPRING_PROFILES_ACTIVE="lr6-${mode}" \
-            $GRADLE :presentation:test --tests 'com.vidayapi.lr6.TracingOverheadTest' --rerun-tasks \
-        || { section_end lr6; echo "lr6: FAILED ($label)"; return 1; }
-      if [ -f "$out/tracing-overhead.json" ]; then
-        cp "$out/tracing-overhead.json" "$out/tracing-overhead-${label}.json"
-      fi
-    done
-  done
-  python3 "$ROOT/scripts/lr6-report.py" --results-dir "$out" \
-    --out "$out/lr6-ci-report.json" --markdown "$out/lr6-ci-report.md" || true
+  rm -rf "$out" && mkdir -p "$out" || { section_end lr6; return 1; }
+  VIDAY_LR6_OUT_DIR="$out" VIDAY_TRACING_FILE="$out/traces-benchmark.ndjson" \
+    $GRADLE :presentation:bootJar :presentation:testLr6Overhead \
+    || { section_end lr6; echo "lr6: FAILED (build/microbenchmark)"; return 1; }
+  python3 "$ROOT/scripts/lr6-http-integration.py" \
+    --jar "$ROOT/presentation/build/libs/viday-application-1.0.0.jar" --out "$out" \
+    || { section_end lr6; echo "lr6: FAILED (HTTP integration)"; return 1; }
+  python3 "$ROOT/scripts/lr6-report.py" --results-dir "$out" --ci \
+    --out "$out/lr6-ci-report.json" --markdown "$out/lr6-ci-report.md" \
+    || { section_end lr6; echo "lr6: FAILED (report generation)"; return 1; }
   section_end lr6
   echo "lr6: OK (артефакты: $out)"
 }

@@ -243,30 +243,10 @@ loadtest-dashboard:
 	./scripts/setup-grafana-dashboard.sh
 
 # ---- ЛР6: трассировка OpenTelemetry и сравнение ресурсов ----
-#   make lr6                -> 4 режима тестов в контейнере (как в CI):
-#                              NDJSON-спаны + CPU/RAM операций трассировки
-#   make lr6-scenario SCENARIO=soak TRACING=1 LOG_MODE=extended
-#   make lr6-matrix         -> все сценарии ЛР4 × 4 конфигурации
+#   make lr6          -> те же микробенчмарк и 4 HTTP-теста, что в CI
+#   make lr6-matrix   -> 24 последовательных прогона (короткий профиль)
 lr6:
-	@mkdir -p presentation/build/lr6
-	@for mode in default extended; do \
-	  for tracing in false true; do \
-	    echo "==> LR6 mode=$$mode tracing=$$tracing"; \
-	    VIDAY_TRACING_ENABLED=$$tracing \
-	    VIDAY_LR6_OUT_DIR="$(CURDIR)/presentation/build/lr6" \
-	    VIDAY_TRACING_FILE="$(CURDIR)/presentation/build/lr6/traces-$${mode}-$${tracing}.ndjson" \
-	    SPRING_PROFILES_ACTIVE=lr6-$$mode \
-	    python3 scripts/lr6-measure-command.py \
-	      --out "presentation/build/lr6/resources-$${mode}-$${tracing}.json" \
-	      --label "$${mode}-$${tracing}" -- \
-	      ./gradlew :presentation:test --tests 'com.vidayapi.lr6.TracingOverheadTest' \
-	        --rerun-tasks --no-daemon --console=plain || exit 1; \
-	    cp presentation/build/lr6/tracing-overhead.json \
-	      "presentation/build/lr6/tracing-overhead-$${mode}-$${tracing}.json"; \
-	  done; \
-	done
-	python3 scripts/lr6-report.py --results-dir presentation/build/lr6 \
-	  --out presentation/build/lr6/report.json --markdown presentation/build/lr6/report.md
+	docker compose -f docker/docker-compose.ci.yml run --rm --build -u root test-runner lr6
 
 lr6-scenario:
 	SCENARIO="$(if $(SCENARIO),$(SCENARIO),smoke)" \

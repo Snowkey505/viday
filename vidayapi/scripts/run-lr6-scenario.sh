@@ -20,7 +20,7 @@ cd "$(dirname "$0")/.."
 SCENARIO="${SCENARIO:-smoke}"
 PROFILE="${PROFILE:-$SCENARIO}"
 VARIANT="${VARIANT:-${TRACING:-0}-${LOG_MODE:-default}}"
-RUN_ID="${RUN_ID:-lr6-${SCENARIO}-${VARIANT}}"
+RUN_ID="${RUN_ID:-lr6-${SCENARIO}-${VARIANT}-$(date -u +%Y%m%d-%H%M%S)}"
 OUT_DIR="${OUT_DIR:-loadtest/results/$RUN_ID}"
 DEST="${DEST:-docs/lr6-results/$RUN_ID}"
 TRACING="${TRACING:-0}"
@@ -34,14 +34,16 @@ if [ "$TRACING" = 1 ]; then TRACING_BOOL=true; else TRACING_BOOL=false; fi
 
 log() { printf '\n========== [LR6] %s ==========\n' "$*"; }
 
+# Не переиспользуем результаты предыдущего запуска.
+if [ -e "$DEST" ] || [ -e "$OUT_DIR" ] || [ -e "loadtest/runtime/traces-${RUN_ID}.ndjson" ] || [ -e "loadtest/runtime/${RUN_ID}.log" ]; then
+  echo "RUN_ID уже существует: $RUN_ID; выберите новый RUN_PREFIX/RUN_ID" >&2; exit 2
+fi
 mkdir -p "$DEST" "$OUT_DIR" loadtest/runtime
 chmod 0777 loadtest/runtime "$OUT_DIR"
 
-if [ "$LOG_MODE" = extended ]; then
-  LT_LOG_FILE="/traces/${RUN_ID}.log"
-else
-  LT_LOG_FILE="${LT_LOG_FILE:-/dev/null}"
-fi
+LT_LOG_FILE="/traces/${RUN_ID}.log"
+LR6_OFF_PROFILE=""
+if [ "$TRACING" = 0 ]; then LR6_OFF_PROFILE=,lr6-no-tracing; fi
 
 log "run=$RUN_ID scenario=$SCENARIO/$PROFILE tracing=$TRACING logging=$LOG_MODE"
 log "результаты: $OUT_DIR ; сводка: $DEST ; лог: $LT_LOG_FILE"
@@ -63,14 +65,17 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # ЛР6 сам кладёт компактные отчёты в docs/lr6-results, поэтому дублирование
 # в docs/lr4-results отключено (иначе на каждый прогон второй полный набор).
 env \
   SCENARIO="$SCENARIO" PROFILE="$PROFILE" RUN_ID="$RUN_ID" OUT_DIR="$OUT_DIR" \
   ERROR_RATE="$ERROR_RATE" \
-  LT_COPY_TO_LR4_RESULTS=0 \
-  VIDAY_LOG_MODE="lr6-$LOG_MODE" SPRING_PROFILES_ACTIVE="lr6-$LOG_MODE" \
+  LT_COPY_TO_LR4_RESULTS=0 LT_DEFER_IMPORT=1 LR6_SERIES="${LR6_SERIES:-$RUN_ID}" \
+  VIDAY_LOG_MODE="lr6-$LOG_MODE" SPRING_PROFILES_ACTIVE="lr6-$LOG_MODE$LR6_OFF_PROFILE" \
+  LR6_OFF_PROFILE="$LR6_OFF_PROFILE" \
   VIDAY_TRACING_ENABLED="$TRACING_BOOL" \
   VIDAY_TRACING_SAMPLING="${VIDAY_TRACING_SAMPLING:-1.0}" \
   LT_LOG_FILE="$LT_LOG_FILE" \
@@ -80,6 +85,8 @@ env \
   SKIP_GENERATOR_BUILD="${SKIP_GENERATOR_BUILD:-0}" \
   CPU="${CPU:-2}" RAM="${RAM:-1024}" APP_HEAP_MB="${APP_HEAP_MB:-512}" \
   COROUTINES="${COROUTINES:-100}" DISPATCHER_THREADS="${DISPATCHER_THREADS:-2}" \
+  LT_READY_SETTLE_SECONDS="${LT_READY_SETTLE_SECONDS:-2}" \
+  LT_POST_LOAD_SECONDS="${LT_POST_LOAD_SECONDS:-2}" \
   WARMUP="${WARMUP:-5s}" THINK_MIN_MS="${THINK_MIN_MS:-100}" THINK_MAX_MS="${THINK_MAX_MS:-200}" \
   REQUEST_TIMEOUT="${REQUEST_TIMEOUT:-5s}" \
   SMOKE_VUS="${SMOKE_VUS:-20}" SMOKE_DURATION="${SMOKE_DURATION:-30s}" \
@@ -99,18 +106,23 @@ trap - EXIT
 
 # Копируем компактные отчёты и данные трассировки в каталог ЛР6.
 for file in report.json report.md resource-summary.json metadata.json summary.json \
-            traces.ndjson extended.log run-state.json; do
-  [ -f "$OUT_DIR/$file" ] && cp "$OUT_DIR/$file" "$DEST/" || true
+            extended.log run-state.json; do
+  if [ -f "$OUT_DIR/$file" ]; then cp "$OUT_DIR/$file" "$DEST/" || exit 1; fi
 done
 
-if [ -f "$DEST/traces.ndjson" ]; then
-  python3 scripts/lr6-analyze-traces.py --input "$DEST/traces.ndjson" \
-    --out "$DEST/trace-summary.json"
+if [ "$RC" -ne 0 ]; then exit "$RC"; fi
+for required in report.json resource-summary.json metadata.json monitoring-summary.json; do
+  [ -s "$DEST/$required" ] || { echo "нет $required" >&2; exit 1; }
+done
+if [ "$TRACING" = 1 ]; then
+  [ -s "$OUT_DIR/traces.ndjson" ] || { echo "Tracing ON: нет спанов" >&2; exit 1; }
+  python3 scripts/lr6-analyze-traces.py --input "$OUT_DIR/traces.ndjson" \
+    --out "$DEST/trace-summary.json" || exit 1
   # Полный NDJSON остаётся в loadtest/results/<run-id>/ (не в git).
   # В компактный отчёт кладём только пример строк для проверки формата.
-  head -n 20 "$DEST/traces.ndjson" > "$DEST/traces-sample.ndjson"
-  rm -f "$DEST/traces.ndjson"
+  head -n 20 "$OUT_DIR/traces.ndjson" > "$DEST/traces-sample.ndjson" || exit 1
 else
+  [ ! -s "$OUT_DIR/traces.ndjson" ] || { echo "Tracing OFF: неожиданные спаны" >&2; exit 1; }
   python3 - "$DEST/trace-summary.json" <<'PY'
 import json, sys
 with open(sys.argv[1], "w", encoding="utf-8") as fh:
@@ -118,5 +130,11 @@ with open(sys.argv[1], "w", encoding="utf-8") as fh:
 PY
 fi
 
+python3 scripts/lr6-validate-run.py "$DEST" "$OUT_DIR" "$TRACING" "$LOG_MODE" || exit 1
+# Импорт только после успешной валидации, чтобы Grafana не смешивала брак.
+if docker inspect viday_bench_postgres >/dev/null 2>&1; then
+  LR6_MONITOR_RESULTS_DIR="$(dirname "$DEST")" ./scripts/import-loadtest-to-db.sh "$OUT_DIR/report.json" \
+    || { echo "WARN: импорт Grafana не удался; файлы сохранены" >&2; }
+fi
 log "готово: $RUN_ID (rc=$RC); отчёт: $DEST/report.md"
 exit "$RC"
