@@ -17,36 +17,42 @@ const val BASE_URL = &quot;http://127.0.0.1:8080/&quot;
 
 <span class="nc" id="L18">val networkModule = module {</span>
 <span class="nc" id="L19">    single {</span>
-<span class="nc" id="L20">        GsonBuilder().create()</span>
+        // Без GsonBuilder().setLenient() Retrofit упадёт на вложенных
+        // OffsetDateTime/LocalDateTime в 202-ответах (twoFactorChallenge,
+        // resume), когда поле приходит как ISO-строка, а DTO ожидает String?.
+        // Клиенту нужна только маска email и числа, время не используется.
+<span class="nc" id="L24">        GsonBuilder()</span>
+<span class="nc" id="L25">            .setLenient()</span>
+<span class="nc" id="L26">            .create()</span>
     }
 
-<span class="nc" id="L23">    single {</span>
-<span class="nc" id="L24">        val loggingInterceptor = HttpLoggingInterceptor().apply {</span>
-<span class="nc" id="L25">            level = HttpLoggingInterceptor.Level.BODY</span>
-<span class="nc" id="L26">        }</span>
+<span class="nc" id="L29">    single {</span>
+<span class="nc" id="L30">        val loggingInterceptor = HttpLoggingInterceptor().apply {</span>
+<span class="nc" id="L31">            level = HttpLoggingInterceptor.Level.BODY</span>
+<span class="nc" id="L32">        }</span>
 
-<span class="nc" id="L28">        OkHttpClient.Builder()</span>
-<span class="nc" id="L29">            .addInterceptor(loggingInterceptor)</span>
-<span class="nc" id="L30">            .connectTimeout(30, TimeUnit.SECONDS)</span>
-<span class="nc" id="L31">            .readTimeout(30, TimeUnit.SECONDS)</span>
-<span class="nc" id="L32">            .writeTimeout(30, TimeUnit.SECONDS)</span>
-<span class="nc" id="L33">            .build()</span>
+<span class="nc" id="L34">        OkHttpClient.Builder()</span>
+<span class="nc" id="L35">            .addInterceptor(loggingInterceptor)</span>
+<span class="nc" id="L36">            .connectTimeout(30, TimeUnit.SECONDS)</span>
+<span class="nc" id="L37">            .readTimeout(30, TimeUnit.SECONDS)</span>
+<span class="nc" id="L38">            .writeTimeout(30, TimeUnit.SECONDS)</span>
+<span class="nc" id="L39">            .build()</span>
     }
 
-<span class="nc" id="L36">    single {</span>
-<span class="nc" id="L37">        Retrofit.Builder()</span>
-<span class="nc" id="L38">            .baseUrl(BASE_URL)</span>
-<span class="nc" id="L39">            .client(get())</span>
-<span class="nc" id="L40">            .addConverterFactory(GsonConverterFactory.create(get()))</span>
-<span class="nc" id="L41">            .build()</span>
+<span class="nc" id="L42">    single {</span>
+<span class="nc" id="L43">        Retrofit.Builder()</span>
+<span class="nc" id="L44">            .baseUrl(BASE_URL)</span>
+<span class="nc" id="L45">            .client(get())</span>
+<span class="nc" id="L46">            .addConverterFactory(GsonConverterFactory.create(get()))</span>
+<span class="nc" id="L47">            .build()</span>
     }
 
-<span class="nc" id="L44">    single {</span>
-<span class="nc" id="L45">        get&lt;Retrofit&gt;().create(ApiService::class.java)</span>
+<span class="nc" id="L50">    single {</span>
+<span class="nc" id="L51">        get&lt;Retrofit&gt;().create(ApiService::class.java)</span>
     }
 
-<span class="nc" id="L48">    single&lt;TokenManager&gt; {</span>
-<span class="nc" id="L49">        TokenManager(androidContext())</span>
+<span class="nc" id="L54">    single&lt;TokenManager&gt; {</span>
+<span class="nc" id="L55">        TokenManager(androidContext())</span>
     }
-<span class="nc" id="L51">}</span>
+<span class="nc" id="L57">}</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
