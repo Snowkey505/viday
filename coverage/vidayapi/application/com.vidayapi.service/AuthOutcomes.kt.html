@@ -11,46 +11,103 @@ sealed interface LoginOutcome {
 <span class="nc" id="L11">        val emailMasked: String,</span>
 <span class="nc" id="L12">        val resendAvailableInSeconds: Int,</span>
 <span class="nc" id="L13">        val codeExpiresInSeconds: Int,</span>
-    ) : LoginOutcome
-
-<span class="nc" id="L16">    data class PasswordChangeRequired(val passwordChangeToken: String) : LoginOutcome</span>
-<span class="nc" id="L17">    data class InvalidCredentials(</span>
-<span class="nc" id="L18">        val attemptsRemaining: Int,</span>
-<span class="nc" id="L19">        val captchaRequired: Boolean = false,</span>
+        /** Непрозрачный токен pre-auth сессии; хранится клиентом, в БД — только хеш. */
+<span class="nc" id="L15">        val sessionId: String = &quot;&quot;,</span>
+<span class="nc" id="L16">        val attemptsRemaining: Int = 5,</span>
+<span class="nc" id="L17">        val captchaRequired: Boolean = false,</span>
+<span class="nc" id="L18">        val softLockUntil: OffsetDateTime? = null,</span>
+<span class="nc" id="L19">        val captchaCycles: Int = 0,</span>
 <span class="nc" id="L20">    ) : LoginOutcome</span>
 
-<span class="nc" id="L22">    data class Locked(val lockedUntil: OffsetDateTime) : LoginOutcome</span>
+<span class="nc" id="L22">    data class PasswordChangeRequired(val passwordChangeToken: String) : LoginOutcome</span>
+<span class="nc" id="L23">    data class InvalidCredentials(</span>
+<span class="nc" id="L24">        val attemptsRemaining: Int,</span>
+<span class="nc" id="L25">        val captchaRequired: Boolean = false,</span>
+<span class="nc" id="L26">    ) : LoginOutcome</span>
+
+<span class="nc" id="L28">    data class Locked(val lockedUntil: OffsetDateTime) : LoginOutcome</span>
 
     /**
      * После [captchaAfterAttempts] неверных паролей дальнейшие попытки
-     * принимаются только с валидной CAPTCHA. Это отдельный исход, чтобы
-     * клиент показал картинку и поле ввода, а не просто «неверный пароль».
+     * принимаются только с валидной CAPTCHA.
      */
-<span class="nc" id="L29">    data class CaptchaRequired(</span>
-<span class="nc" id="L30">        val attemptsRemaining: Int,</span>
-<span class="nc" id="L31">        val failedAttempts: Int,</span>
+<span class="nc" id="L34">    data class CaptchaRequired(</span>
+<span class="nc" id="L35">        val attemptsRemaining: Int,</span>
+<span class="nc" id="L36">        val failedAttempts: Int,</span>
     ) : LoginOutcome
+
+<span class="nc" id="L39">    data class SoftLocked(</span>
+<span class="nc" id="L40">        val challengeId: String,</span>
+<span class="nc" id="L41">        val sessionId: String,</span>
+<span class="nc" id="L42">        val retryAfterSeconds: Int,</span>
+<span class="nc" id="L43">        val emailMasked: String,</span>
+    ) : LoginOutcome
+
+<span class="nc" id="L46">    data class ChallengeExpired(val reason: String) : LoginOutcome</span>
 }
 
 /** Результат проверки одноразового кода из письма. */
 sealed interface TwoFactorOutcome {
-<span class="nc" id="L37">    data class Authenticated(val token: String) : TwoFactorOutcome</span>
-<span class="nc" id="L38">    data class PasswordChangeRequired(val passwordChangeToken: String) : TwoFactorOutcome</span>
-<span class="nc" id="L39">    data class InvalidCode(val attemptsRemaining: Int) : TwoFactorOutcome</span>
-<span class="nc" id="L40">    data class ChallengeExpired(val reason: String) : TwoFactorOutcome</span>
+<span class="nc" id="L51">    data class Authenticated(val token: String) : TwoFactorOutcome</span>
+<span class="nc" id="L52">    data class PasswordChangeRequired(val passwordChangeToken: String) : TwoFactorOutcome</span>
+
+    /** Неверный код: challenge остаётся живым, аккаунт не блокируется. */
+<span class="nc" id="L55">    data class InvalidCode(</span>
+<span class="nc" id="L56">        val attemptsRemaining: Int,</span>
+<span class="nc" id="L57">        val captchaRequired: Boolean = false,</span>
+<span class="nc" id="L58">        val canResend: Boolean = true,</span>
+<span class="nc" id="L59">        val resendAvailableInSeconds: Int = 0,</span>
+<span class="nc" id="L60">        val codeExpiresInSeconds: Int = 300,</span>
+<span class="nc" id="L61">        val sessionId: String = &quot;&quot;,</span>
+<span class="nc" id="L62">    ) : TwoFactorOutcome</span>
+
+    /** Нужна CAPTCHA перед следующим вводом кода; вместе с ней приходит картинка. */
+<span class="nc" id="L65">    data class CaptchaRequired(</span>
+<span class="nc" id="L66">        val challengeId: String,</span>
+<span class="nc" id="L67">        val sessionId: String,</span>
+<span class="nc" id="L68">        val captchaId: String,</span>
+<span class="nc" id="L69">        val imageBase64: String,</span>
+<span class="nc" id="L70">        val attemptsRemaining: Int,</span>
+<span class="nc" id="L71">        val codeExpiresInSeconds: Int,</span>
+<span class="nc" id="L72">        val expiresInSeconds: Long,</span>
+    ) : TwoFactorOutcome
+
+    /** Цифры уже были использованы (в том числе другой сессией-коллизией). */
+<span class="nc" id="L76">    data class CodeAlreadyUsed(</span>
+<span class="nc" id="L77">        val challengeId: String,</span>
+<span class="nc" id="L78">        val sessionId: String,</span>
+    ) : TwoFactorOutcome
+
+    /** Пауза сессии после исчерпания циклов CAPTCHA. Аккаунт не заблокирован. */
+<span class="nc" id="L82">    data class SoftLocked(</span>
+<span class="nc" id="L83">        val challengeId: String,</span>
+<span class="nc" id="L84">        val sessionId: String,</span>
+<span class="nc" id="L85">        val retryAfterSeconds: Int,</span>
+    ) : TwoFactorOutcome
+
+<span class="nc" id="L88">    data class ChallengeExpired(val reason: String) : TwoFactorOutcome</span>
 }
 
 /** Результат повторной отправки кода 2FA. */
 sealed interface ResendOutcome {
-<span class="nc" id="L45">    data class Sent(</span>
-<span class="nc" id="L46">        val challengeId: String,</span>
-<span class="nc" id="L47">        val emailMasked: String,</span>
-<span class="nc" id="L48">        val resendAvailableInSeconds: Int,</span>
-<span class="nc" id="L49">        val codeExpiresInSeconds: Int,</span>
-    ) : ResendOutcome
+<span class="nc" id="L93">    data class Sent(</span>
+<span class="nc" id="L94">        val challengeId: String,</span>
+<span class="nc" id="L95">        val emailMasked: String,</span>
+<span class="nc" id="L96">        val resendAvailableInSeconds: Int,</span>
+<span class="nc" id="L97">        val codeExpiresInSeconds: Int,</span>
+<span class="nc" id="L98">        val sessionId: String = &quot;&quot;,</span>
+<span class="nc" id="L99">    ) : ResendOutcome</span>
 
-<span class="nc" id="L52">    data class TooSoon(val retryAfterSeconds: Int) : ResendOutcome</span>
+<span class="nc" id="L101">    data class TooSoon(val retryAfterSeconds: Int) : ResendOutcome</span>
     data object LimitExceeded : ResendOutcome
-<span class="nc" id="L54">    data class ChallengeExpired(val reason: String) : ResendOutcome</span>
+<span class="nc" id="L103">    data class ChallengeExpired(val reason: String) : ResendOutcome</span>
+
+<span class="nc" id="L105">    data class CaptchaRequired(</span>
+<span class="nc" id="L106">        val challengeId: String,</span>
+<span class="nc" id="L107">        val sessionId: String,</span>
+<span class="nc" id="L108">        val captchaId: String,</span>
+<span class="nc" id="L109">        val imageBase64: String,</span>
+<span class="nc" id="L110">        val expiresInSeconds: Long,</span>
+    ) : ResendOutcome
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

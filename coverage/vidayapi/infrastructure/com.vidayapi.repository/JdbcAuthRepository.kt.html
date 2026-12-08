@@ -5,7 +5,9 @@ import com.vidayapi.model.AuthAccount
 import com.vidayapi.model.AuthCaptcha
 import com.vidayapi.model.AuthChallenge
 import com.vidayapi.model.AuthChallengePurpose
+import com.vidayapi.model.CaptchaPurpose
 import com.vidayapi.model.Error
+import com.vidayapi.model.PreAuthSession
 import com.vidayapi.model.Result
 import com.vidayapi.model.Role
 import com.vidayapi.model.left
@@ -29,52 +31,70 @@ import java.util.UUID
  * RLS-фильтр переключает соединение на ограниченную роль viday_auth
  * (см. RlsContextResolver), поэтому анонимный логин не получает прав viday_admin.
  */
-<span class="nc" id="L32">@Repository</span>
-<span class="nc" id="L33">class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepository {</span>
+<span class="nc" id="L34">@Repository</span>
+<span class="nc" id="L35">class JdbcAuthRepository(private val jdbcTemplate: JdbcTemplate) : AuthRepository {</span>
 
-<span class="nc" id="L35">    private val accountMapper = RowMapper { rs: ResultSet, _ -&gt;</span>
-<span class="nc" id="L36">        AuthAccount(</span>
-<span class="nc" id="L37">            userId = rs.getInt(&quot;id&quot;),</span>
-<span class="nc" id="L38">            username = rs.getString(&quot;username&quot;),</span>
-<span class="nc" id="L39">            passwordHash = rs.getString(&quot;password&quot;),</span>
-<span class="nc" id="L40">            role = Role.valueOf(rs.getString(&quot;role_name&quot;)),</span>
-<span class="nc" id="L41">            email = rs.getString(&quot;email&quot;),</span>
-<span class="nc" id="L42">            twoFactorEnabled = rs.getBoolean(&quot;two_factor_enabled&quot;),</span>
-<span class="nc" id="L43">            failedLoginAttempts = rs.getInt(&quot;failed_login_attempts&quot;),</span>
-<span class="nc" id="L44">            lockedUntil = rs.getObject(&quot;locked_until&quot;, OffsetDateTime::class.java),</span>
-<span class="nc" id="L45">            passwordChangedAt = rs.getObject(&quot;password_changed_at&quot;, OffsetDateTime::class.java),</span>
-<span class="nc" id="L46">        )</span>
+<span class="nc" id="L37">    private val accountMapper = RowMapper { rs: ResultSet, _ -&gt;</span>
+<span class="nc" id="L38">        AuthAccount(</span>
+<span class="nc" id="L39">            userId = rs.getInt(&quot;id&quot;),</span>
+<span class="nc" id="L40">            username = rs.getString(&quot;username&quot;),</span>
+<span class="nc" id="L41">            passwordHash = rs.getString(&quot;password&quot;),</span>
+<span class="nc" id="L42">            role = Role.valueOf(rs.getString(&quot;role_name&quot;)),</span>
+<span class="nc" id="L43">            email = rs.getString(&quot;email&quot;),</span>
+<span class="nc" id="L44">            twoFactorEnabled = rs.getBoolean(&quot;two_factor_enabled&quot;),</span>
+<span class="nc" id="L45">            failedLoginAttempts = rs.getInt(&quot;failed_login_attempts&quot;),</span>
+<span class="nc" id="L46">            lockedUntil = rs.getObject(&quot;locked_until&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L47">            passwordChangedAt = rs.getObject(&quot;password_changed_at&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L48">        )</span>
     }
 
-<span class="nc" id="L49">    private val challengeMapper = RowMapper { rs: ResultSet, _ -&gt;</span>
-<span class="nc" id="L50">        AuthChallenge(</span>
-<span class="nc" id="L51">            id = UUID.fromString(rs.getString(&quot;id&quot;)),</span>
-<span class="nc" id="L52">            userId = rs.getInt(&quot;user_id&quot;),</span>
-<span class="nc" id="L53">            purpose = AuthChallengePurpose.valueOf(rs.getString(&quot;purpose&quot;)),</span>
-<span class="nc" id="L54">            codeHash = rs.getString(&quot;code_hash&quot;),</span>
-<span class="nc" id="L55">            attempts = rs.getInt(&quot;attempts&quot;),</span>
-<span class="nc" id="L56">            maxAttempts = rs.getInt(&quot;max_attempts&quot;),</span>
-<span class="nc" id="L57">            expiresAt = rs.getObject(&quot;expires_at&quot;, OffsetDateTime::class.java),</span>
-<span class="nc" id="L58">            consumedAt = rs.getObject(&quot;consumed_at&quot;, OffsetDateTime::class.java),</span>
-<span class="nc" id="L59">            lastSentAt = rs.getObject(&quot;last_sent_at&quot;, OffsetDateTime::class.java),</span>
-<span class="nc" id="L60">            resendCount = rs.getInt(&quot;resend_count&quot;),</span>
-<span class="nc" id="L61">        )</span>
+<span class="nc" id="L51">    private val challengeMapper = RowMapper { rs: ResultSet, _ -&gt;</span>
+<span class="nc" id="L52">        AuthChallenge(</span>
+<span class="nc" id="L53">            id = UUID.fromString(rs.getString(&quot;id&quot;)),</span>
+<span class="nc" id="L54">            userId = rs.getInt(&quot;user_id&quot;),</span>
+<span class="nc" id="L55">            purpose = AuthChallengePurpose.valueOf(rs.getString(&quot;purpose&quot;)),</span>
+<span class="nc" id="L56">            codeHash = rs.getString(&quot;code_hash&quot;),</span>
+<span class="nc" id="L57">            attempts = rs.getInt(&quot;attempts&quot;),</span>
+<span class="nc" id="L58">            maxAttempts = rs.getInt(&quot;max_attempts&quot;),</span>
+<span class="nc" id="L59">            expiresAt = rs.getObject(&quot;expires_at&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L60">            consumedAt = rs.getObject(&quot;consumed_at&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L61">            lastSentAt = rs.getObject(&quot;last_sent_at&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L62">            resendCount = rs.getInt(&quot;resend_count&quot;),</span>
+<span class="nc" id="L63">            sessionHash = rs.getString(&quot;session_hash&quot;),</span>
+<span class="nc" id="L64">            captchaRequired = rs.getBoolean(&quot;captcha_required&quot;),</span>
+<span class="nc" id="L65">            softLockUntil = rs.getObject(&quot;soft_lock_until&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L66">            captchaCycles = rs.getInt(&quot;captcha_cycles&quot;),</span>
+<span class="nc" id="L67">        )</span>
     }
 
-<span class="nc" id="L64">    private val captchaMapper = RowMapper { rs: ResultSet, _ -&gt;</span>
-<span class="nc" id="L65">        AuthCaptcha(</span>
-<span class="nc" id="L66">            id = UUID.fromString(rs.getString(&quot;id&quot;)),</span>
-<span class="nc" id="L67">            usernameNormalized = rs.getString(&quot;username_normalized&quot;),</span>
-<span class="nc" id="L68">            answerHash = rs.getString(&quot;answer_hash&quot;),</span>
-<span class="nc" id="L69">            attempts = rs.getInt(&quot;attempts&quot;),</span>
-<span class="nc" id="L70">            maxAttempts = rs.getInt(&quot;max_attempts&quot;),</span>
-<span class="nc" id="L71">            expiresAt = rs.getObject(&quot;expires_at&quot;, OffsetDateTime::class.java),</span>
-<span class="nc" id="L72">            consumedAt = rs.getObject(&quot;consumed_at&quot;, OffsetDateTime::class.java),</span>
-<span class="nc" id="L73">        )</span>
+<span class="nc" id="L70">    private val captchaMapper = RowMapper { rs: ResultSet, _ -&gt;</span>
+<span class="nc" id="L71">        AuthCaptcha(</span>
+<span class="nc" id="L72">            id = UUID.fromString(rs.getString(&quot;id&quot;)),</span>
+<span class="nc" id="L73">            usernameNormalized = rs.getString(&quot;username_normalized&quot;),</span>
+<span class="nc" id="L74">            answerHash = rs.getString(&quot;answer_hash&quot;),</span>
+<span class="nc" id="L75">            attempts = rs.getInt(&quot;attempts&quot;),</span>
+<span class="nc" id="L76">            maxAttempts = rs.getInt(&quot;max_attempts&quot;),</span>
+<span class="nc" id="L77">            expiresAt = rs.getObject(&quot;expires_at&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L78">            consumedAt = rs.getObject(&quot;consumed_at&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L79">            purpose = CaptchaPurpose.valueOf(rs.getString(&quot;purpose&quot;)),</span>
+<span class="nc" id="L80">            sessionHash = rs.getString(&quot;session_hash&quot;),</span>
+<span class="nc" id="L81">        )</span>
+    }
+
+<span class="nc" id="L84">    private val sessionMapper = RowMapper { rs: ResultSet, _ -&gt;</span>
+<span class="nc" id="L85">        PreAuthSession(</span>
+<span class="nc" id="L86">            sessionHash = rs.getString(&quot;session_hash&quot;),</span>
+<span class="nc" id="L87">            userId = rs.getInt(&quot;user_id&quot;),</span>
+<span class="nc" id="L88">            status = rs.getString(&quot;status&quot;),</span>
+<span class="nc" id="L89">            softLockUntil = rs.getObject(&quot;soft_lock_until&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L90">            createdAt = rs.getObject(&quot;created_at&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L91">            expiresAt = rs.getObject(&quot;expires_at&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L92">            consumedAt = rs.getObject(&quot;consumed_at&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L93">        )</span>
     }
 
     override fun findAccountByUsername(username: String): Result&lt;AuthAccount?&gt; =
-<span class="nc" id="L77">        queryAccount(</span>
+<span class="nc" id="L97">        queryAccount(</span>
             &quot;&quot;&quot;
             SELECT u.id, u.username, u.password, r.name AS role_name,
                    a.email, a.two_factor_enabled, a.failed_login_attempts,
@@ -83,12 +103,12 @@ import java.util.UUID
             JOIN viday.role r ON r.id = u.role_id
             JOIN viday.user_auth a ON a.user_id = u.id
             WHERE u.username = ?
-<span class="nc" id="L86">            &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L87">            username,</span>
-<span class="nc" id="L88">        )</span>
+<span class="nc" id="L106">            &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L107">            username,</span>
+<span class="nc" id="L108">        )</span>
 
     override fun findAccountByUserId(userId: Int): Result&lt;AuthAccount?&gt; =
-<span class="nc" id="L91">        queryAccount(</span>
+<span class="nc" id="L111">        queryAccount(</span>
             &quot;&quot;&quot;
             SELECT u.id, u.username, u.password, r.name AS role_name,
                    a.email, a.two_factor_enabled, a.failed_login_attempts,
@@ -97,51 +117,51 @@ import java.util.UUID
             JOIN viday.role r ON r.id = u.role_id
             JOIN viday.user_auth a ON a.user_id = u.id
             WHERE u.id = ?
-<span class="nc" id="L100">            &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L101">            userId,</span>
-<span class="nc" id="L102">        )</span>
+<span class="nc" id="L120">            &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L121">            userId,</span>
+<span class="nc" id="L122">        )</span>
 
     private fun queryAccount(sql: String, vararg args: Any): Result&lt;AuthAccount?&gt; =
-<span class="nc" id="L105">        try {</span>
-<span class="nc" id="L106">            jdbcTemplate.query(sql, accountMapper, *args).firstOrNull().right()</span>
-<span class="nc" id="L107">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L108">            Error.StorageFailure.left()</span>
-<span class="nc" id="L109">        }</span>
+<span class="nc" id="L125">        try {</span>
+<span class="nc" id="L126">            jdbcTemplate.query(sql, accountMapper, *args).firstOrNull().right()</span>
+<span class="nc" id="L127">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L128">            Error.StorageFailure.left()</span>
+<span class="nc" id="L129">        }</span>
 
     override fun isEmailTaken(email: String): Result&lt;Boolean&gt; =
-<span class="nc" id="L112">        try {</span>
-<span class="nc bnc" id="L113" title="All 2 branches missed.">            val exists = jdbcTemplate.queryForObject(</span>
-<span class="nc" id="L114">                &quot;SELECT EXISTS(SELECT 1 FROM viday.user_auth WHERE lower(email) = lower(?))&quot;,</span>
-<span class="nc" id="L115">                Boolean::class.java,</span>
-<span class="nc" id="L116">                email,</span>
-<span class="nc" id="L117">            ) ?: false</span>
-<span class="nc" id="L118">            exists.right()</span>
-<span class="nc" id="L119">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L120">            Error.StorageFailure.left()</span>
-<span class="nc" id="L121">        }</span>
+<span class="nc" id="L132">        try {</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">            val exists = jdbcTemplate.queryForObject(</span>
+<span class="nc" id="L134">                &quot;SELECT EXISTS(SELECT 1 FROM viday.user_auth WHERE lower(email) = lower(?))&quot;,</span>
+<span class="nc" id="L135">                Boolean::class.java,</span>
+<span class="nc" id="L136">                email,</span>
+<span class="nc" id="L137">            ) ?: false</span>
+<span class="nc" id="L138">            exists.right()</span>
+<span class="nc" id="L139">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L140">            Error.StorageFailure.left()</span>
+<span class="nc" id="L141">        }</span>
 
     override fun createAccount(
         userId: Int,
         email: String,
         passwordChangedAt: OffsetDateTime,
     ): Result&lt;Unit&gt; =
-<span class="nc" id="L128">        try {</span>
-<span class="nc" id="L129">            jdbcTemplate.update(</span>
+<span class="nc" id="L148">        try {</span>
+<span class="nc" id="L149">            jdbcTemplate.update(</span>
                 &quot;&quot;&quot;
                 INSERT INTO viday.user_auth
                     (user_id, email, two_factor_enabled, failed_login_attempts, password_changed_at)
                 VALUES (?, ?, TRUE, 0, ?)
-<span class="nc" id="L134">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L135">                userId,</span>
-<span class="nc" id="L136">                email,</span>
-<span class="nc" id="L137">                passwordChangedAt,</span>
+<span class="nc" id="L154">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L155">                userId,</span>
+<span class="nc" id="L156">                email,</span>
+<span class="nc" id="L157">                passwordChangedAt,</span>
             )
-<span class="nc" id="L139">            Unit.right()</span>
-<span class="nc" id="L140">        } catch (e: DuplicateKeyException) {</span>
-<span class="nc" id="L141">            Error.AlreadyExists.left()</span>
-<span class="nc" id="L142">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L143">            Error.StorageFailure.left()</span>
-<span class="nc" id="L144">        }</span>
+<span class="nc" id="L159">            Unit.right()</span>
+<span class="nc" id="L160">        } catch (e: DuplicateKeyException) {</span>
+<span class="nc" id="L161">            Error.AlreadyExists.left()</span>
+<span class="nc" id="L162">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L163">            Error.StorageFailure.left()</span>
+<span class="nc" id="L164">        }</span>
 
     @Transactional
     override fun updatePassword(
@@ -149,29 +169,29 @@ import java.util.UUID
         passwordHash: String,
         passwordChangedAt: OffsetDateTime,
     ): Result&lt;Unit&gt; {
-<span class="nc" id="L152">        return try {</span>
-<span class="nc" id="L153">            val updated = jdbcTemplate.update(</span>
-<span class="nc" id="L154">                &quot;UPDATE viday.\&quot;user\&quot; SET password = ? WHERE id = ?&quot;,</span>
-<span class="nc" id="L155">                passwordHash,</span>
-<span class="nc" id="L156">                userId,</span>
+<span class="nc" id="L172">        return try {</span>
+<span class="nc" id="L173">            val updated = jdbcTemplate.update(</span>
+<span class="nc" id="L174">                &quot;UPDATE viday.\&quot;user\&quot; SET password = ? WHERE id = ?&quot;,</span>
+<span class="nc" id="L175">                passwordHash,</span>
+<span class="nc" id="L176">                userId,</span>
             )
-<span class="nc bnc" id="L158" title="All 2 branches missed.">            if (updated == 0) {</span>
-<span class="nc" id="L159">                return Error.NotFound.left()</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">            if (updated == 0) {</span>
+<span class="nc" id="L179">                return Error.NotFound.left()</span>
             }
-<span class="nc" id="L161">            jdbcTemplate.update(</span>
+<span class="nc" id="L181">            jdbcTemplate.update(</span>
                 &quot;&quot;&quot;
                 UPDATE viday.user_auth
                 SET password_changed_at = ?,
                     failed_login_attempts = 0,
                     locked_until = NULL
                 WHERE user_id = ?
-<span class="nc" id="L168">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L169">                passwordChangedAt,</span>
-<span class="nc" id="L170">                userId,</span>
+<span class="nc" id="L188">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L189">                passwordChangedAt,</span>
+<span class="nc" id="L190">                userId,</span>
             )
-<span class="nc" id="L172">            Unit.right()</span>
-<span class="nc" id="L173">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L174">            Error.StorageFailure.left()</span>
+<span class="nc" id="L192">            Unit.right()</span>
+<span class="nc" id="L193">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L194">            Error.StorageFailure.left()</span>
         }
     }
 
@@ -181,9 +201,9 @@ import java.util.UUID
         lockDuration: Duration,
         now: OffsetDateTime,
     ): Result&lt;AccountLockState&gt; =
-<span class="nc" id="L184">        try {</span>
-<span class="nc" id="L185">            val lockUntil = now.plus(lockDuration)</span>
-<span class="nc" id="L186">            val state = jdbcTemplate.query(</span>
+<span class="nc" id="L204">        try {</span>
+<span class="nc" id="L205">            val lockUntil = now.plus(lockDuration)</span>
+<span class="nc" id="L206">            val state = jdbcTemplate.query(</span>
                 &quot;&quot;&quot;
                 UPDATE viday.user_auth
                 SET failed_login_attempts = failed_login_attempts + 1,
@@ -193,122 +213,125 @@ import java.util.UUID
                     END
                 WHERE user_id = ?
                 RETURNING failed_login_attempts, locked_until
-<span class="nc" id="L196">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L197">                { rs, _ -&gt;</span>
-<span class="nc" id="L198">                    AccountLockState(</span>
-<span class="nc" id="L199">                        failedAttempts = rs.getInt(&quot;failed_login_attempts&quot;),</span>
-<span class="nc" id="L200">                        lockedUntil = rs.getObject(&quot;locked_until&quot;, OffsetDateTime::class.java),</span>
-<span class="nc" id="L201">                    )</span>
+<span class="nc" id="L216">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L217">                { rs, _ -&gt;</span>
+<span class="nc" id="L218">                    AccountLockState(</span>
+<span class="nc" id="L219">                        failedAttempts = rs.getInt(&quot;failed_login_attempts&quot;),</span>
+<span class="nc" id="L220">                        lockedUntil = rs.getObject(&quot;locked_until&quot;, OffsetDateTime::class.java),</span>
+<span class="nc" id="L221">                    )</span>
                 },
-<span class="nc" id="L203">                maxAttempts,</span>
-<span class="nc" id="L204">                lockUntil,</span>
-<span class="nc" id="L205">                userId,</span>
-<span class="nc" id="L206">            ).firstOrNull()</span>
-<span class="nc bnc" id="L207" title="All 2 branches missed.">            state?.right() ?: Error.NotFound.left()</span>
-<span class="nc" id="L208">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L209">            Error.StorageFailure.left()</span>
-<span class="nc" id="L210">        }</span>
+<span class="nc" id="L223">                maxAttempts,</span>
+<span class="nc" id="L224">                lockUntil,</span>
+<span class="nc" id="L225">                userId,</span>
+<span class="nc" id="L226">            ).firstOrNull()</span>
+<span class="nc bnc" id="L227" title="All 2 branches missed.">            state?.right() ?: Error.NotFound.left()</span>
+<span class="nc" id="L228">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L229">            Error.StorageFailure.left()</span>
+<span class="nc" id="L230">        }</span>
 
     override fun resetLoginAttempts(userId: Int): Result&lt;Unit&gt; =
-<span class="nc" id="L213">        try {</span>
-<span class="nc" id="L214">            jdbcTemplate.update(</span>
+<span class="nc" id="L233">        try {</span>
+<span class="nc" id="L234">            jdbcTemplate.update(</span>
                 &quot;&quot;&quot;
                 UPDATE viday.user_auth
                 SET failed_login_attempts = 0,
                     locked_until = NULL
                 WHERE user_id = ?
-<span class="nc" id="L220">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L221">                userId,</span>
+<span class="nc" id="L240">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L241">                userId,</span>
             )
-<span class="nc" id="L223">            Unit.right()</span>
-<span class="nc" id="L224">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L225">            Error.StorageFailure.left()</span>
-<span class="nc" id="L226">        }</span>
+<span class="nc" id="L243">            Unit.right()</span>
+<span class="nc" id="L244">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L245">            Error.StorageFailure.left()</span>
+<span class="nc" id="L246">        }</span>
 
     override fun createChallenge(challenge: AuthChallenge): Result&lt;Unit&gt; =
-<span class="nc" id="L229">        try {</span>
-<span class="nc" id="L230">            jdbcTemplate.update(</span>
+<span class="nc" id="L249">        try {</span>
+<span class="nc" id="L250">            jdbcTemplate.update(</span>
                 &quot;&quot;&quot;
                 INSERT INTO viday.auth_challenge
                     (id, user_id, purpose, code_hash, attempts, max_attempts, expires_at,
-                     last_sent_at, resend_count)
-                VALUES (?::uuid, ?, ?, ?, ?, ?, ?, ?, ?)
-<span class="nc" id="L236">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L237">                challenge.id.toString(),</span>
-<span class="nc" id="L238">                challenge.userId,</span>
-<span class="nc" id="L239">                challenge.purpose.name,</span>
-<span class="nc" id="L240">                challenge.codeHash,</span>
-<span class="nc" id="L241">                challenge.attempts,</span>
-<span class="nc" id="L242">                challenge.maxAttempts,</span>
-<span class="nc" id="L243">                challenge.expiresAt,</span>
-<span class="nc" id="L244">                challenge.lastSentAt,</span>
-<span class="nc" id="L245">                challenge.resendCount,</span>
+                     last_sent_at, resend_count, session_hash, captcha_required, captcha_cycles)
+                VALUES (?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+<span class="nc" id="L256">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L257">                challenge.id.toString(),</span>
+<span class="nc" id="L258">                challenge.userId,</span>
+<span class="nc" id="L259">                challenge.purpose.name,</span>
+<span class="nc" id="L260">                challenge.codeHash,</span>
+<span class="nc" id="L261">                challenge.attempts,</span>
+<span class="nc" id="L262">                challenge.maxAttempts,</span>
+<span class="nc" id="L263">                challenge.expiresAt,</span>
+<span class="nc" id="L264">                challenge.lastSentAt,</span>
+<span class="nc" id="L265">                challenge.resendCount,</span>
+<span class="nc" id="L266">                challenge.sessionHash,</span>
+<span class="nc" id="L267">                challenge.captchaRequired,</span>
+<span class="nc" id="L268">                challenge.captchaCycles,</span>
             )
-<span class="nc" id="L247">            Unit.right()</span>
-<span class="nc" id="L248">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L249">            Error.StorageFailure.left()</span>
-<span class="nc" id="L250">        }</span>
+<span class="nc" id="L270">            Unit.right()</span>
+<span class="nc" id="L271">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L272">            Error.StorageFailure.left()</span>
+<span class="nc" id="L273">        }</span>
 
     override fun findChallenge(id: UUID): Result&lt;AuthChallenge?&gt; =
-<span class="nc" id="L253">        try {</span>
-<span class="nc" id="L254">            jdbcTemplate.query(</span>
-<span class="nc" id="L255">                &quot;SELECT * FROM viday.auth_challenge WHERE id = ?::uuid&quot;,</span>
-<span class="nc" id="L256">                challengeMapper,</span>
-<span class="nc" id="L257">                id.toString(),</span>
-<span class="nc" id="L258">            ).firstOrNull().right()</span>
-<span class="nc" id="L259">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L260">            Error.StorageFailure.left()</span>
-<span class="nc" id="L261">        }</span>
+<span class="nc" id="L276">        try {</span>
+<span class="nc" id="L277">            jdbcTemplate.query(</span>
+<span class="nc" id="L278">                &quot;SELECT * FROM viday.auth_challenge WHERE id = ?::uuid&quot;,</span>
+<span class="nc" id="L279">                challengeMapper,</span>
+<span class="nc" id="L280">                id.toString(),</span>
+<span class="nc" id="L281">            ).firstOrNull().right()</span>
+<span class="nc" id="L282">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L283">            Error.StorageFailure.left()</span>
+<span class="nc" id="L284">        }</span>
 
     override fun findLatestChallenge(
         userId: Int,
         purpose: AuthChallengePurpose,
     ): Result&lt;AuthChallenge?&gt; =
-<span class="nc" id="L267">        try {</span>
-<span class="nc" id="L268">            jdbcTemplate.query(</span>
+<span class="nc" id="L290">        try {</span>
+<span class="nc" id="L291">            jdbcTemplate.query(</span>
                 &quot;&quot;&quot;
                 SELECT * FROM viday.auth_challenge
                 WHERE user_id = ? AND purpose = ? AND consumed_at IS NULL
                 ORDER BY created_at DESC
                 LIMIT 1
-<span class="nc" id="L274">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L275">                challengeMapper,</span>
-<span class="nc" id="L276">                userId,</span>
-<span class="nc" id="L277">                purpose.name,</span>
-<span class="nc" id="L278">            ).firstOrNull().right()</span>
-<span class="nc" id="L279">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L280">            Error.StorageFailure.left()</span>
-<span class="nc" id="L281">        }</span>
+<span class="nc" id="L297">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L298">                challengeMapper,</span>
+<span class="nc" id="L299">                userId,</span>
+<span class="nc" id="L300">                purpose.name,</span>
+<span class="nc" id="L301">            ).firstOrNull().right()</span>
+<span class="nc" id="L302">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L303">            Error.StorageFailure.left()</span>
+<span class="nc" id="L304">        }</span>
 
     override fun incrementChallengeAttempts(id: UUID): Result&lt;Int&gt; {
-<span class="nc" id="L284">        return try {</span>
-<span class="nc" id="L285">            val attempts = jdbcTemplate.queryForObject(</span>
+<span class="nc" id="L307">        return try {</span>
+<span class="nc" id="L308">            val attempts = jdbcTemplate.queryForObject(</span>
                 &quot;&quot;&quot;
                 UPDATE viday.auth_challenge
                 SET attempts = attempts + 1
                 WHERE id = ?::uuid
                 RETURNING attempts
-<span class="nc" id="L291">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L292">                Int::class.java,</span>
-<span class="nc" id="L293">                id.toString(),</span>
+<span class="nc" id="L314">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L315">                Int::class.java,</span>
+<span class="nc" id="L316">                id.toString(),</span>
             )
-<span class="nc bnc" id="L295" title="All 2 branches missed.">            if (attempts == null) Error.NotFound.left() else attempts.right()</span>
-<span class="nc" id="L296">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L297">            Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L318" title="All 2 branches missed.">            if (attempts == null) Error.NotFound.left() else attempts.right()</span>
+<span class="nc" id="L319">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L320">            Error.StorageFailure.left()</span>
         }
     }
 
     override fun consumeChallenge(id: UUID, consumedAt: OffsetDateTime): Result&lt;Unit&gt; =
-<span class="nc" id="L302">        try {</span>
-<span class="nc" id="L303">            val updated = jdbcTemplate.update(</span>
-<span class="nc" id="L304">                &quot;UPDATE viday.auth_challenge SET consumed_at = ? WHERE id = ?::uuid AND consumed_at IS NULL&quot;,</span>
-<span class="nc" id="L305">                consumedAt,</span>
-<span class="nc" id="L306">                id.toString(),</span>
+<span class="nc" id="L325">        try {</span>
+<span class="nc" id="L326">            val updated = jdbcTemplate.update(</span>
+<span class="nc" id="L327">                &quot;UPDATE viday.auth_challenge SET consumed_at = ? WHERE id = ?::uuid AND consumed_at IS NULL&quot;,</span>
+<span class="nc" id="L328">                consumedAt,</span>
+<span class="nc" id="L329">                id.toString(),</span>
             )
-<span class="nc bnc" id="L308" title="All 2 branches missed.">            if (updated &gt; 0) Unit.right() else Error.NotFound.left()</span>
-<span class="nc" id="L309">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L310">            Error.StorageFailure.left()</span>
-<span class="nc" id="L311">        }</span>
+<span class="nc bnc" id="L331" title="All 2 branches missed.">            if (updated &gt; 0) Unit.right() else Error.NotFound.left()</span>
+<span class="nc" id="L332">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L333">            Error.StorageFailure.left()</span>
+<span class="nc" id="L334">        }</span>
 
     override fun updateChallengeCode(
         id: UUID,
@@ -317,9 +340,11 @@ import java.util.UUID
         expiresAt: OffsetDateTime,
         lastSentAt: OffsetDateTime,
         resendCount: Int,
+        captchaRequired: Boolean,
+        softLockUntil: OffsetDateTime?,
     ): Result&lt;Unit&gt; =
-<span class="nc" id="L321">        try {</span>
-<span class="nc" id="L322">            val updated = jdbcTemplate.update(</span>
+<span class="nc" id="L346">        try {</span>
+<span class="nc" id="L347">            val updated = jdbcTemplate.update(</span>
                 &quot;&quot;&quot;
                 UPDATE viday.auth_challenge
                 SET code_hash = ?,
@@ -327,119 +352,420 @@ import java.util.UUID
                     expires_at = ?,
                     last_sent_at = ?,
                     resend_count = ?,
+                    captcha_required = ?,
+                    soft_lock_until = ?,
                     consumed_at = NULL
                 WHERE id = ?::uuid AND consumed_at IS NULL
-<span class="nc" id="L332">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L333">                codeHash,</span>
-<span class="nc" id="L334">                attempts,</span>
-<span class="nc" id="L335">                expiresAt,</span>
-<span class="nc" id="L336">                lastSentAt,</span>
-<span class="nc" id="L337">                resendCount,</span>
-<span class="nc" id="L338">                id.toString(),</span>
+<span class="nc" id="L359">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L360">                codeHash,</span>
+<span class="nc" id="L361">                attempts,</span>
+<span class="nc" id="L362">                expiresAt,</span>
+<span class="nc" id="L363">                lastSentAt,</span>
+<span class="nc" id="L364">                resendCount,</span>
+<span class="nc" id="L365">                captchaRequired,</span>
+<span class="nc" id="L366">                softLockUntil,</span>
+<span class="nc" id="L367">                id.toString(),</span>
             )
-<span class="nc bnc" id="L340" title="All 2 branches missed.">            if (updated &gt; 0) Unit.right() else Error.NotFound.left()</span>
-<span class="nc" id="L341">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L342">            Error.StorageFailure.left()</span>
-<span class="nc" id="L343">        }</span>
+<span class="nc bnc" id="L369" title="All 2 branches missed.">            if (updated &gt; 0) Unit.right() else Error.NotFound.left()</span>
+<span class="nc" id="L370">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L371">            Error.StorageFailure.left()</span>
+<span class="nc" id="L372">        }</span>
 
     override fun invalidateActiveChallenges(
         userId: Int,
         purpose: AuthChallengePurpose,
         consumedAt: OffsetDateTime,
     ): Result&lt;Unit&gt; =
-<span class="nc" id="L350">        try {</span>
-<span class="nc" id="L351">            jdbcTemplate.update(</span>
+<span class="nc" id="L379">        try {</span>
+<span class="nc" id="L380">            jdbcTemplate.update(</span>
                 &quot;&quot;&quot;
                 UPDATE viday.auth_challenge
                 SET consumed_at = ?
                 WHERE user_id = ? AND purpose = ? AND consumed_at IS NULL
-<span class="nc" id="L356">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L357">                consumedAt,</span>
-<span class="nc" id="L358">                userId,</span>
-<span class="nc" id="L359">                purpose.name,</span>
+<span class="nc" id="L385">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L386">                consumedAt,</span>
+<span class="nc" id="L387">                userId,</span>
+<span class="nc" id="L388">                purpose.name,</span>
             )
-<span class="nc" id="L361">            Unit.right()</span>
-<span class="nc" id="L362">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L363">            Error.StorageFailure.left()</span>
-<span class="nc" id="L364">        }</span>
+<span class="nc" id="L390">            Unit.right()</span>
+<span class="nc" id="L391">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L392">            Error.StorageFailure.left()</span>
+<span class="nc" id="L393">        }</span>
 
     override fun createCaptcha(captcha: AuthCaptcha): Result&lt;Unit&gt; =
-<span class="nc" id="L367">        try {</span>
-<span class="nc" id="L368">            jdbcTemplate.update(</span>
+<span class="nc" id="L396">        try {</span>
+<span class="nc" id="L397">            jdbcTemplate.update(</span>
                 &quot;&quot;&quot;
                 INSERT INTO viday.auth_captcha
-                    (id, username_normalized, answer_hash, attempts, max_attempts, expires_at)
-                VALUES (?::uuid, ?, ?, ?, ?, ?)
-<span class="nc" id="L373">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L374">                captcha.id.toString(),</span>
-<span class="nc" id="L375">                captcha.usernameNormalized,</span>
-<span class="nc" id="L376">                captcha.answerHash,</span>
-<span class="nc" id="L377">                captcha.attempts,</span>
-<span class="nc" id="L378">                captcha.maxAttempts,</span>
-<span class="nc" id="L379">                captcha.expiresAt,</span>
+                    (id, username_normalized, answer_hash, attempts, max_attempts, expires_at,
+                     purpose, session_hash)
+                VALUES (?::uuid, ?, ?, ?, ?, ?, ?, ?)
+<span class="nc" id="L403">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L404">                captcha.id.toString(),</span>
+<span class="nc" id="L405">                captcha.usernameNormalized,</span>
+<span class="nc" id="L406">                captcha.answerHash,</span>
+<span class="nc" id="L407">                captcha.attempts,</span>
+<span class="nc" id="L408">                captcha.maxAttempts,</span>
+<span class="nc" id="L409">                captcha.expiresAt,</span>
+<span class="nc" id="L410">                captcha.purpose.name,</span>
+<span class="nc" id="L411">                captcha.sessionHash,</span>
             )
-<span class="nc" id="L381">            Unit.right()</span>
-<span class="nc" id="L382">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L383">            Error.StorageFailure.left()</span>
-<span class="nc" id="L384">        }</span>
+<span class="nc" id="L413">            Unit.right()</span>
+<span class="nc" id="L414">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L415">            Error.StorageFailure.left()</span>
+<span class="nc" id="L416">        }</span>
 
     override fun findCaptcha(id: UUID): Result&lt;AuthCaptcha?&gt; =
-<span class="nc" id="L387">        try {</span>
-<span class="nc" id="L388">            jdbcTemplate.query(</span>
-<span class="nc" id="L389">                &quot;SELECT * FROM viday.auth_captcha WHERE id = ?::uuid&quot;,</span>
-<span class="nc" id="L390">                captchaMapper,</span>
-<span class="nc" id="L391">                id.toString(),</span>
-<span class="nc" id="L392">            ).firstOrNull().right()</span>
-<span class="nc" id="L393">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L394">            Error.StorageFailure.left()</span>
-<span class="nc" id="L395">        }</span>
+<span class="nc" id="L419">        try {</span>
+<span class="nc" id="L420">            jdbcTemplate.query(</span>
+<span class="nc" id="L421">                &quot;SELECT * FROM viday.auth_captcha WHERE id = ?::uuid&quot;,</span>
+<span class="nc" id="L422">                captchaMapper,</span>
+<span class="nc" id="L423">                id.toString(),</span>
+<span class="nc" id="L424">            ).firstOrNull().right()</span>
+<span class="nc" id="L425">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L426">            Error.StorageFailure.left()</span>
+<span class="nc" id="L427">        }</span>
 
     override fun incrementCaptchaAttempts(id: UUID): Result&lt;Int&gt; =
-<span class="nc" id="L398">        try {</span>
-<span class="nc" id="L399">            val attempts = jdbcTemplate.queryForObject(</span>
+<span class="nc" id="L430">        try {</span>
+<span class="nc" id="L431">            val attempts = jdbcTemplate.queryForObject(</span>
                 &quot;&quot;&quot;
                 UPDATE viday.auth_captcha
                 SET attempts = attempts + 1
                 WHERE id = ?::uuid
                 RETURNING attempts
-<span class="nc" id="L405">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L406">                Int::class.java,</span>
-<span class="nc" id="L407">                id.toString(),</span>
+<span class="nc" id="L437">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L438">                Int::class.java,</span>
+<span class="nc" id="L439">                id.toString(),</span>
             )
-<span class="nc bnc" id="L409" title="All 2 branches missed.">            if (attempts == null) Error.NotFound.left() else attempts.right()</span>
-<span class="nc" id="L410">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L411">            Error.StorageFailure.left()</span>
-<span class="nc" id="L412">        }</span>
+<span class="nc bnc" id="L441" title="All 2 branches missed.">            if (attempts == null) Error.NotFound.left() else attempts.right()</span>
+<span class="nc" id="L442">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L443">            Error.StorageFailure.left()</span>
+<span class="nc" id="L444">        }</span>
 
     override fun consumeCaptcha(id: UUID, consumedAt: OffsetDateTime): Result&lt;Unit&gt; =
-<span class="nc" id="L415">        try {</span>
-<span class="nc" id="L416">            val updated = jdbcTemplate.update(</span>
-<span class="nc" id="L417">                &quot;UPDATE viday.auth_captcha SET consumed_at = ? WHERE id = ?::uuid AND consumed_at IS NULL&quot;,</span>
-<span class="nc" id="L418">                consumedAt,</span>
-<span class="nc" id="L419">                id.toString(),</span>
+<span class="nc" id="L447">        try {</span>
+<span class="nc" id="L448">            val updated = jdbcTemplate.update(</span>
+<span class="nc" id="L449">                &quot;UPDATE viday.auth_captcha SET consumed_at = ? WHERE id = ?::uuid AND consumed_at IS NULL&quot;,</span>
+<span class="nc" id="L450">                consumedAt,</span>
+<span class="nc" id="L451">                id.toString(),</span>
             )
-<span class="nc bnc" id="L421" title="All 2 branches missed.">            if (updated &gt; 0) Unit.right() else Error.NotFound.left()</span>
-<span class="nc" id="L422">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L423">            Error.StorageFailure.left()</span>
-<span class="nc" id="L424">        }</span>
+<span class="nc bnc" id="L453" title="All 2 branches missed.">            if (updated &gt; 0) Unit.right() else Error.NotFound.left()</span>
+<span class="nc" id="L454">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L455">            Error.StorageFailure.left()</span>
+<span class="nc" id="L456">        }</span>
 
     override fun invalidateActiveCaptchas(
         usernameNormalized: String,
         consumedAt: OffsetDateTime,
     ): Result&lt;Unit&gt; =
-<span class="nc" id="L430">        try {</span>
-<span class="nc" id="L431">            jdbcTemplate.update(</span>
+<span class="nc" id="L462">        try {</span>
+<span class="nc" id="L463">            jdbcTemplate.update(</span>
                 &quot;&quot;&quot;
                 UPDATE viday.auth_captcha
                 SET consumed_at = ?
                 WHERE username_normalized = ? AND consumed_at IS NULL
-<span class="nc" id="L436">                &quot;&quot;&quot;.trimIndent(),</span>
-<span class="nc" id="L437">                consumedAt,</span>
-<span class="nc" id="L438">                usernameNormalized,</span>
+<span class="nc" id="L468">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L469">                consumedAt,</span>
+<span class="nc" id="L470">                usernameNormalized,</span>
             )
-<span class="nc" id="L440">            Unit.right()</span>
-<span class="nc" id="L441">        } catch (e: DataAccessException) {</span>
-<span class="nc" id="L442">            Error.StorageFailure.left()</span>
-<span class="nc" id="L443">        }</span>
+<span class="nc" id="L472">            Unit.right()</span>
+<span class="nc" id="L473">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L474">            Error.StorageFailure.left()</span>
+<span class="nc" id="L475">        }</span>
+
+    // --- Устойчивость 2FA --------------------------------------------------
+
+    override fun createSession(session: PreAuthSession): Result&lt;Unit&gt; =
+<span class="nc" id="L480">        try {</span>
+<span class="nc" id="L481">            jdbcTemplate.update(</span>
+                &quot;&quot;&quot;
+                INSERT INTO viday.auth_preauth_session
+                    (session_hash, user_id, status, soft_lock_until, created_at, expires_at, consumed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+<span class="nc" id="L486">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L487">                session.sessionHash,</span>
+<span class="nc" id="L488">                session.userId,</span>
+<span class="nc" id="L489">                session.status,</span>
+<span class="nc" id="L490">                session.softLockUntil,</span>
+<span class="nc" id="L491">                session.createdAt,</span>
+<span class="nc" id="L492">                session.expiresAt,</span>
+<span class="nc" id="L493">                session.consumedAt,</span>
+            )
+<span class="nc" id="L495">            Unit.right()</span>
+<span class="nc" id="L496">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L497">            Error.StorageFailure.left()</span>
+<span class="nc" id="L498">        }</span>
+
+    override fun findSessionByHash(sessionHash: String): Result&lt;PreAuthSession?&gt; =
+<span class="nc" id="L501">        try {</span>
+<span class="nc" id="L502">            jdbcTemplate.query(</span>
+<span class="nc" id="L503">                &quot;SELECT * FROM viday.auth_preauth_session WHERE session_hash = ?&quot;,</span>
+<span class="nc" id="L504">                sessionMapper,</span>
+<span class="nc" id="L505">                sessionHash,</span>
+<span class="nc" id="L506">            ).firstOrNull().right()</span>
+<span class="nc" id="L507">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L508">            Error.StorageFailure.left()</span>
+<span class="nc" id="L509">        }</span>
+
+    override fun findActiveSession(
+        userId: Int,
+        sessionHash: String,
+        now: OffsetDateTime,
+    ): Result&lt;PreAuthSession?&gt; =
+<span class="nc" id="L516">        try {</span>
+<span class="nc" id="L517">            jdbcTemplate.query(</span>
+                &quot;&quot;&quot;
+                SELECT * FROM viday.auth_preauth_session
+                WHERE session_hash = ? AND user_id = ? AND status = 'ACTIVE'
+                  AND consumed_at IS NULL AND expires_at &gt; ?
+<span class="nc" id="L522">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L523">                sessionMapper,</span>
+<span class="nc" id="L524">                sessionHash,</span>
+<span class="nc" id="L525">                userId,</span>
+<span class="nc" id="L526">                now,</span>
+<span class="nc" id="L527">            ).firstOrNull().right()</span>
+<span class="nc" id="L528">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L529">            Error.StorageFailure.left()</span>
+<span class="nc" id="L530">        }</span>
+
+    override fun updateSession(
+        sessionHash: String,
+        status: String,
+        softLockUntil: OffsetDateTime?,
+        consumedAt: OffsetDateTime?,
+    ): Result&lt;Unit&gt; =
+<span class="nc" id="L538">        try {</span>
+<span class="nc" id="L539">            jdbcTemplate.update(</span>
+                &quot;&quot;&quot;
+                UPDATE viday.auth_preauth_session
+                SET status = ?, soft_lock_until = ?, consumed_at = COALESCE(?, consumed_at)
+                WHERE session_hash = ?
+<span class="nc" id="L544">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L545">                status,</span>
+<span class="nc" id="L546">                softLockUntil,</span>
+<span class="nc" id="L547">                consumedAt,</span>
+<span class="nc" id="L548">                sessionHash,</span>
+            )
+<span class="nc" id="L550">            Unit.right()</span>
+<span class="nc" id="L551">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L552">            Error.StorageFailure.left()</span>
+<span class="nc" id="L553">        }</span>
+
+    override fun findActiveChallengeBySession(
+        sessionHash: String,
+        purpose: AuthChallengePurpose,
+        now: OffsetDateTime,
+    ): Result&lt;AuthChallenge?&gt; =
+<span class="nc" id="L560">        try {</span>
+<span class="nc" id="L561">            jdbcTemplate.query(</span>
+                &quot;&quot;&quot;
+                SELECT * FROM viday.auth_challenge
+                WHERE session_hash = ? AND purpose = ? AND consumed_at IS NULL AND expires_at &gt; ?
+                ORDER BY created_at DESC LIMIT 1
+<span class="nc" id="L566">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L567">                challengeMapper,</span>
+<span class="nc" id="L568">                sessionHash,</span>
+<span class="nc" id="L569">                purpose.name,</span>
+<span class="nc" id="L570">                now,</span>
+<span class="nc" id="L571">            ).firstOrNull().right()</span>
+<span class="nc" id="L572">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L573">            Error.StorageFailure.left()</span>
+<span class="nc" id="L574">        }</span>
+
+    override fun invalidateActiveChallengesForSession(
+        userId: Int,
+        sessionHash: String,
+        purpose: AuthChallengePurpose,
+        now: OffsetDateTime,
+    ): Result&lt;Unit&gt; =
+<span class="nc" id="L582">        try {</span>
+<span class="nc" id="L583">            jdbcTemplate.update(</span>
+                &quot;&quot;&quot;
+                UPDATE viday.auth_challenge
+                SET consumed_at = ?
+                WHERE user_id = ? AND session_hash = ? AND purpose = ? AND consumed_at IS NULL
+<span class="nc" id="L588">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L589">                now,</span>
+<span class="nc" id="L590">                userId,</span>
+<span class="nc" id="L591">                sessionHash,</span>
+<span class="nc" id="L592">                purpose.name,</span>
+            )
+<span class="nc" id="L594">            Unit.right()</span>
+<span class="nc" id="L595">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L596">            Error.StorageFailure.left()</span>
+<span class="nc" id="L597">        }</span>
+
+    override fun lockChallengeForUpdate(id: UUID): Result&lt;AuthChallenge?&gt; =
+<span class="nc" id="L600">        try {</span>
+<span class="nc" id="L601">            jdbcTemplate.query(</span>
+<span class="nc" id="L602">                &quot;SELECT * FROM viday.auth_challenge WHERE id = ?::uuid FOR UPDATE&quot;,</span>
+<span class="nc" id="L603">                challengeMapper,</span>
+<span class="nc" id="L604">                id.toString(),</span>
+<span class="nc" id="L605">            ).firstOrNull().right()</span>
+<span class="nc" id="L606">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L607">            Error.StorageFailure.left()</span>
+<span class="nc" id="L608">        }</span>
+
+    override fun resetChallengeAttempts(id: UUID): Result&lt;Unit&gt; =
+<span class="nc" id="L611">        try {</span>
+<span class="nc" id="L612">            jdbcTemplate.update(</span>
+<span class="nc" id="L613">                &quot;UPDATE viday.auth_challenge SET attempts = 0 WHERE id = ?::uuid&quot;,</span>
+<span class="nc" id="L614">                id.toString(),</span>
+            )
+<span class="nc" id="L616">            Unit.right()</span>
+<span class="nc" id="L617">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L618">            Error.StorageFailure.left()</span>
+<span class="nc" id="L619">        }</span>
+
+    override fun setChallengeCaptchaRequired(id: UUID, required: Boolean): Result&lt;Unit&gt; =
+<span class="nc" id="L622">        try {</span>
+<span class="nc" id="L623">            jdbcTemplate.update(</span>
+<span class="nc" id="L624">                &quot;UPDATE viday.auth_challenge SET captcha_required = ? WHERE id = ?::uuid&quot;,</span>
+<span class="nc" id="L625">                required,</span>
+<span class="nc" id="L626">                id.toString(),</span>
+            )
+<span class="nc" id="L628">            Unit.right()</span>
+<span class="nc" id="L629">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L630">            Error.StorageFailure.left()</span>
+<span class="nc" id="L631">        }</span>
+
+    override fun registerCaptchaCycle(
+        id: UUID,
+        cycles: Int,
+        softLockUntil: OffsetDateTime?,
+    ): Result&lt;Unit&gt; =
+<span class="nc" id="L638">        try {</span>
+<span class="nc" id="L639">            jdbcTemplate.update(</span>
+                &quot;&quot;&quot;
+                UPDATE viday.auth_challenge
+                SET captcha_cycles = ?, attempts = 0, captcha_required = FALSE,
+                    soft_lock_until = COALESCE(?, soft_lock_until)
+                WHERE id = ?::uuid
+<span class="nc" id="L645">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L646">                cycles,</span>
+<span class="nc" id="L647">                softLockUntil,</span>
+<span class="nc" id="L648">                id.toString(),</span>
+            )
+<span class="nc" id="L650">            Unit.right()</span>
+<span class="nc" id="L651">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L652">            Error.StorageFailure.left()</span>
+<span class="nc" id="L653">        }</span>
+
+    override fun softLockChallenge(id: UUID, until: OffsetDateTime): Result&lt;Unit&gt; =
+<span class="nc" id="L656">        try {</span>
+<span class="nc" id="L657">            jdbcTemplate.update(</span>
+<span class="nc" id="L658">                &quot;UPDATE viday.auth_challenge SET soft_lock_until = ? WHERE id = ?::uuid&quot;,</span>
+<span class="nc" id="L659">                until,</span>
+<span class="nc" id="L660">                id.toString(),</span>
+            )
+<span class="nc" id="L662">            Unit.right()</span>
+<span class="nc" id="L663">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L664">            Error.StorageFailure.left()</span>
+<span class="nc" id="L665">        }</span>
+
+    override fun reserveCode(
+        fingerprint: String,
+        userId: Int,
+        challengeId: UUID,
+        purpose: AuthChallengePurpose,
+        expiresAt: OffsetDateTime,
+        now: OffsetDateTime,
+    ): Result&lt;Boolean&gt; =
+<span class="nc" id="L675">        try {</span>
+<span class="nc" id="L676">            jdbcTemplate.update(</span>
+<span class="nc" id="L677">                &quot;DELETE FROM viday.auth_code_registry WHERE fingerprint = ? AND expires_at &lt;= ?&quot;,</span>
+<span class="nc" id="L678">                fingerprint,</span>
+<span class="nc" id="L679">                now,</span>
+            )
+<span class="nc" id="L681">            val inserted = jdbcTemplate.update(</span>
+                &quot;&quot;&quot;
+                INSERT INTO viday.auth_code_registry
+                    (fingerprint, user_id, challenge_id, purpose, expires_at)
+                VALUES (?, ?, ?::uuid, ?, ?)
+                ON CONFLICT (fingerprint) DO NOTHING
+<span class="nc" id="L687">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L688">                fingerprint,</span>
+<span class="nc" id="L689">                userId,</span>
+<span class="nc" id="L690">                challengeId.toString(),</span>
+<span class="nc" id="L691">                purpose.name,</span>
+<span class="nc" id="L692">                expiresAt,</span>
+            )
+<span class="nc bnc" id="L694" title="All 2 branches missed.">            (inserted &gt; 0).right()</span>
+<span class="nc" id="L695">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L696">            Error.StorageFailure.left()</span>
+<span class="nc" id="L697">        }</span>
+
+    override fun claimCode(
+        fingerprint: String,
+        challengeId: UUID,
+        now: OffsetDateTime,
+    ): Result&lt;Boolean&gt; =
+<span class="nc" id="L704">        try {</span>
+<span class="nc" id="L705">            val owner = jdbcTemplate.query(</span>
+                &quot;&quot;&quot;
+                UPDATE viday.auth_code_registry
+                SET status = 'USED', used_at = ?, used_challenge_id = ?::uuid
+                WHERE fingerprint = ? AND status = 'ACTIVE' AND expires_at &gt; ?
+                RETURNING challenge_id
+<span class="nc" id="L711">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L712">                { rs, _ -&gt; rs.getString(&quot;challenge_id&quot;) },</span>
+<span class="nc" id="L713">                now,</span>
+<span class="nc" id="L714">                challengeId.toString(),</span>
+<span class="nc" id="L715">                fingerprint,</span>
+<span class="nc" id="L716">                now,</span>
+<span class="nc" id="L717">            ).firstOrNull()</span>
+<span class="nc bnc" id="L718" title="All 2 branches missed.">            if (owner == null) false.right() else (owner == challengeId.toString()).right()</span>
+<span class="nc" id="L719">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L720">            Error.StorageFailure.left()</span>
+<span class="nc" id="L721">        }</span>
+
+    override fun voidCodesForChallenge(challengeId: UUID, now: OffsetDateTime): Result&lt;Unit&gt; =
+<span class="nc" id="L724">        try {</span>
+<span class="nc" id="L725">            jdbcTemplate.update(</span>
+                &quot;&quot;&quot;
+                UPDATE viday.auth_code_registry
+                SET status = 'VOID', used_at = COALESCE(used_at, ?)
+                WHERE challenge_id = ?::uuid AND status = 'ACTIVE'
+<span class="nc" id="L730">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L731">                now,</span>
+<span class="nc" id="L732">                challengeId.toString(),</span>
+            )
+<span class="nc" id="L734">            Unit.right()</span>
+<span class="nc" id="L735">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L736">            Error.StorageFailure.left()</span>
+<span class="nc" id="L737">        }</span>
+
+    override fun cleanupExpiredCodes(now: OffsetDateTime): Result&lt;Unit&gt; =
+<span class="nc" id="L740">        try {</span>
+<span class="nc" id="L741">            jdbcTemplate.update(</span>
+<span class="nc" id="L742">                &quot;DELETE FROM viday.auth_code_registry WHERE expires_at &lt;= ?&quot;,</span>
+<span class="nc" id="L743">                now,</span>
+            )
+<span class="nc" id="L745">            Unit.right()</span>
+<span class="nc" id="L746">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L747">            Error.StorageFailure.left()</span>
+<span class="nc" id="L748">        }</span>
+
+    override fun invalidateActiveCaptchasForSession(
+        sessionHash: String,
+        purpose: CaptchaPurpose,
+        now: OffsetDateTime,
+    ): Result&lt;Unit&gt; =
+<span class="nc" id="L755">        try {</span>
+<span class="nc" id="L756">            jdbcTemplate.update(</span>
+                &quot;&quot;&quot;
+                UPDATE viday.auth_captcha
+                SET consumed_at = ?
+                WHERE session_hash = ? AND purpose = ? AND consumed_at IS NULL
+<span class="nc" id="L761">                &quot;&quot;&quot;.trimIndent(),</span>
+<span class="nc" id="L762">                now,</span>
+<span class="nc" id="L763">                sessionHash,</span>
+<span class="nc" id="L764">                purpose.name,</span>
+            )
+<span class="nc" id="L766">            Unit.right()</span>
+<span class="nc" id="L767">        } catch (e: DataAccessException) {</span>
+<span class="nc" id="L768">            Error.StorageFailure.left()</span>
+<span class="nc" id="L769">        }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

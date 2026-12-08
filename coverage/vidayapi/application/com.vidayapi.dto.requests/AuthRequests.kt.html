@@ -3,20 +3,23 @@
 <span class="nc" id="L3">data class VerifyTwoFactorRequest(</span>
 <span class="nc" id="L4">    val challengeId: String,</span>
 <span class="nc" id="L5">    val code: String,</span>
+<span class="nc" id="L6">    val sessionId: String? = null,</span>
+<span class="nc" id="L7">    val captchaId: String? = null,</span>
+<span class="nc" id="L8">    val captchaAnswer: String? = null,</span>
+<span class="nc" id="L9">)</span>
+
+<span class="nc" id="L11">data class PasswordChangeRequest(</span>
+<span class="nc" id="L12">    val passwordChangeToken: String,</span>
+<span class="nc" id="L13">    val newPassword: String,</span>
 )
 
-<span class="nc" id="L8">data class PasswordChangeRequest(</span>
-<span class="nc" id="L9">    val passwordChangeToken: String,</span>
-<span class="nc" id="L10">    val newPassword: String,</span>
+<span class="nc" id="L16">data class PasswordRecoveryRequest(</span>
+<span class="nc" id="L17">    val username: String,</span>
 )
 
-<span class="nc" id="L13">data class PasswordRecoveryRequest(</span>
-<span class="nc" id="L14">    val username: String,</span>
-)
-
-<span class="nc" id="L17">data class PasswordRecoveryConfirmRequest(</span>
-<span class="nc" id="L18">    val username: String,</span>
-<span class="nc" id="L19">    val code: String,</span>
-<span class="nc" id="L20">    val newPassword: String,</span>
+<span class="nc" id="L20">data class PasswordRecoveryConfirmRequest(</span>
+<span class="nc" id="L21">    val username: String,</span>
+<span class="nc" id="L22">    val code: String,</span>
+<span class="nc" id="L23">    val newPassword: String,</span>
 )
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

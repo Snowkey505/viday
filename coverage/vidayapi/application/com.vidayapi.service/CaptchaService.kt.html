@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CaptchaService.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">application</a> &gt; <a href="index.source.html" class="el_package">com.vidayapi.service</a> &gt; <span class="el_source">CaptchaService.kt</span></div><h1>CaptchaService.kt</h1><pre class="source lang-java linenums">package com.vidayapi.service
 
 import com.vidayapi.model.AuthCaptcha
+import com.vidayapi.model.CaptchaPurpose
 import com.vidayapi.model.Error
 import com.vidayapi.model.Result
 import com.vidayapi.model.left
@@ -33,170 +34,219 @@ import javax.imageio.ImageIO
  * его не отдаёт клиенту). Это же значение использует BDD-обвязка, чтобы
  * пройти CAPTCHA без OCR.
  */
-<span class="nc" id="L36">@Service</span>
-<span class="nc" id="L37">class CaptchaService(</span>
-<span class="nc" id="L38">    private val authRepository: AuthRepository,</span>
-<span class="nc" id="L39">    private val passwordEncoder: PasswordEncoder,</span>
-<span class="nc" id="L40">    @Value(&quot;\${viday.auth.captcha-ttl-seconds:120}&quot;) private val ttlSeconds: Long,</span>
-<span class="nc" id="L41">    @Value(&quot;\${viday.auth.captcha-max-attempts:3}&quot;) private val maxAttempts: Int,</span>
+<span class="nc" id="L37">@Service</span>
+<span class="nc" id="L38">class CaptchaService(</span>
+<span class="nc" id="L39">    private val authRepository: AuthRepository,</span>
+<span class="nc" id="L40">    private val passwordEncoder: PasswordEncoder,</span>
+<span class="nc" id="L41">    @Value(&quot;\${viday.auth.captcha-ttl-seconds:120}&quot;) private val ttlSeconds: Long,</span>
+<span class="nc" id="L42">    @Value(&quot;\${viday.auth.captcha-max-attempts:3}&quot;) private val maxAttempts: Int,</span>
 ) {
-<span class="nc" id="L43">    private val random = SecureRandom()</span>
+<span class="nc" id="L44">    private val random = SecureRandom()</span>
 
-    fun createCaptcha(username: String): Result&lt;CaptchaCreation&gt; {
-<span class="nc" id="L46">        val normalized = normalizeUsername(username)</span>
-<span class="nc bnc" id="L47" title="All 4 branches missed.">        if (normalized.isEmpty()) {</span>
-<span class="nc" id="L48">            return Error.ValidationFailed(&quot;Username is required for captcha&quot;).left()</span>
+    fun createCaptcha(username: String): Result&lt;CaptchaCreation&gt; =
+<span class="nc" id="L47">        createCaptchaInternal(username, CaptchaPurpose.LOGIN_PASSWORD, null)</span>
+
+    /** CAPTCHA для второго фактора, жёстко привязанная к pre-auth сессии. */
+    fun createTwoFactorCaptcha(username: String, sessionHash: String): Result&lt;CaptchaCreation&gt; =
+<span class="nc" id="L51">        createCaptchaInternal(username, CaptchaPurpose.LOGIN_2FA, sessionHash)</span>
+
+    private fun createCaptchaInternal(
+        username: String,
+        purpose: CaptchaPurpose,
+        sessionHash: String?,
+    ): Result&lt;CaptchaCreation&gt; {
+<span class="nc" id="L58">        val normalized = normalizeUsername(username)</span>
+<span class="nc bnc" id="L59" title="All 4 branches missed.">        if (normalized.isEmpty()) {</span>
+<span class="nc" id="L60">            return Error.ValidationFailed(&quot;Username is required for captcha&quot;).left()</span>
         }
 
-<span class="nc" id="L51">        val now = OffsetDateTime.now()</span>
-<span class="nc" id="L52">        val invalidated = authRepository.invalidateActiveCaptchas(normalized, now)</span>
-<span class="nc bnc" id="L53" title="All 2 branches missed.">        if (invalidated.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc" id="L63">        val now = OffsetDateTime.now()</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">        if (sessionHash != null) {</span>
+<span class="nc" id="L65">            val invalidated = authRepository.invalidateActiveCaptchasForSession(</span>
+<span class="nc" id="L66">                sessionHash,</span>
+<span class="nc" id="L67">                CaptchaPurpose.LOGIN_2FA,</span>
+<span class="nc" id="L68">                now,</span>
+            )
+<span class="nc bnc" id="L70" title="All 2 branches missed.">            if (invalidated.isFailure) return Error.StorageFailure.left()</span>
+        } else {
+<span class="nc" id="L72">            val invalidated = authRepository.invalidateActiveCaptchas(normalized, now)</span>
+<span class="nc bnc" id="L73" title="All 2 branches missed.">            if (invalidated.isFailure) return Error.StorageFailure.left()</span>
+        }
 
-<span class="nc" id="L55">        val answer = generateAnswer()</span>
-<span class="nc" id="L56">        val captcha = AuthCaptcha(</span>
-<span class="nc" id="L57">            id = UUID.randomUUID(),</span>
-<span class="nc" id="L58">            usernameNormalized = normalized,</span>
-<span class="nc" id="L59">            answerHash = passwordEncoder.encode(answer),</span>
-<span class="nc" id="L60">            attempts = 0,</span>
-<span class="nc" id="L61">            maxAttempts = maxAttempts,</span>
-<span class="nc" id="L62">            expiresAt = now.plusSeconds(ttlSeconds),</span>
+<span class="nc" id="L76">        val answer = generateAnswer()</span>
+<span class="nc" id="L77">        val captcha = AuthCaptcha(</span>
+<span class="nc" id="L78">            id = UUID.randomUUID(),</span>
+<span class="nc" id="L79">            usernameNormalized = normalized,</span>
+<span class="nc" id="L80">            answerHash = passwordEncoder.encode(answer),</span>
+<span class="nc" id="L81">            attempts = 0,</span>
+<span class="nc" id="L82">            maxAttempts = maxAttempts,</span>
+<span class="nc" id="L83">            expiresAt = now.plusSeconds(ttlSeconds),</span>
+<span class="nc" id="L84">            purpose = purpose,</span>
+<span class="nc" id="L85">            sessionHash = sessionHash,</span>
         )
-<span class="nc" id="L64">        val saved = authRepository.createCaptcha(captcha)</span>
-<span class="nc bnc" id="L65" title="All 2 branches missed.">        if (saved.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc" id="L87">        val saved = authRepository.createCaptcha(captcha)</span>
+<span class="nc bnc" id="L88" title="All 2 branches missed.">        if (saved.isFailure) return Error.StorageFailure.left()</span>
 
-<span class="nc" id="L67">        return CaptchaCreation(</span>
-<span class="nc" id="L68">            captchaId = captcha.id.toString(),</span>
-<span class="nc" id="L69">            answer = answer,</span>
-<span class="nc" id="L70">            imageBase64 = renderImage(answer),</span>
-<span class="nc" id="L71">            mimeType = &quot;image/png&quot;,</span>
-<span class="nc" id="L72">            expiresInSeconds = ttlSeconds,</span>
-<span class="nc" id="L73">        ).right()</span>
+<span class="nc" id="L90">        return CaptchaCreation(</span>
+<span class="nc" id="L91">            captchaId = captcha.id.toString(),</span>
+<span class="nc" id="L92">            answer = answer,</span>
+<span class="nc" id="L93">            imageBase64 = renderImage(answer),</span>
+<span class="nc" id="L94">            mimeType = &quot;image/png&quot;,</span>
+<span class="nc" id="L95">            expiresInSeconds = ttlSeconds,</span>
+<span class="nc" id="L96">        ).right()</span>
     }
 
-    fun verify(username: String, captchaId: String?, answer: String?): Result&lt;CaptchaVerification&gt; {
-<span class="nc" id="L77">        val normalized = normalizeUsername(username)</span>
-<span class="nc bnc" id="L78" title="All 2 branches missed.">        val id = parseCaptchaId(captchaId) ?: return CaptchaVerification.Expired.right()</span>
-<span class="nc bnc" id="L79" title="All 2 branches missed.">        val submitted = normalizeAnswer(answer) ?: return CaptchaVerification.Invalid(0).right()</span>
+    fun verify(username: String, captchaId: String?, answer: String?): Result&lt;CaptchaVerification&gt; =
+<span class="nc" id="L100">        verifyInternal(username, null, CaptchaPurpose.LOGIN_PASSWORD, captchaId, answer)</span>
 
-<span class="nc" id="L81">        val now = OffsetDateTime.now()</span>
-<span class="nc" id="L82">        val found = authRepository.findCaptcha(id)</span>
-<span class="nc bnc" id="L83" title="All 2 branches missed.">        if (found.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L84" title="All 4 branches missed.">        val captcha = found.getOrNull() ?: return CaptchaVerification.Expired.right()</span>
-<span class="nc bnc" id="L85" title="All 2 branches missed.">        if (!isUsable(captcha, normalized, now)) return CaptchaVerification.Expired.right()</span>
+    fun verifyTwoFactorCaptcha(
+        username: String,
+        sessionHash: String,
+        captchaId: String?,
+        answer: String?,
+    ): Result&lt;CaptchaVerification&gt; =
+<span class="nc" id="L108">        verifyInternal(username, sessionHash, CaptchaPurpose.LOGIN_2FA, captchaId, answer)</span>
 
-<span class="nc bnc" id="L87" title="All 2 branches missed.">        if (!passwordEncoder.matches(submitted, captcha.answerHash)) {</span>
-<span class="nc" id="L88">            return wrongAnswer(id, captcha, now)</span>
+    private fun verifyInternal(
+        username: String,
+        sessionHash: String?,
+        purpose: CaptchaPurpose,
+        captchaId: String?,
+        answer: String?,
+    ): Result&lt;CaptchaVerification&gt; {
+<span class="nc" id="L117">        val normalized = normalizeUsername(username)</span>
+<span class="nc bnc" id="L118" title="All 2 branches missed.">        val id = parseCaptchaId(captchaId) ?: return CaptchaVerification.Expired.right()</span>
+<span class="nc bnc" id="L119" title="All 2 branches missed.">        val submitted = normalizeAnswer(answer) ?: return CaptchaVerification.Invalid(0).right()</span>
+
+<span class="nc" id="L121">        val now = OffsetDateTime.now()</span>
+<span class="nc" id="L122">        val found = authRepository.findCaptcha(id)</span>
+<span class="nc bnc" id="L123" title="All 2 branches missed.">        if (found.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L124" title="All 4 branches missed.">        val captcha = found.getOrNull() ?: return CaptchaVerification.Expired.right()</span>
+<span class="nc bnc" id="L125" title="All 2 branches missed.">        if (!isUsable(captcha, normalized, purpose, sessionHash, now)) {</span>
+<span class="nc" id="L126">            return CaptchaVerification.Expired.right()</span>
         }
 
-<span class="nc" id="L91">        val consumed = authRepository.consumeCaptcha(id, now)</span>
-<span class="nc bnc" id="L92" title="All 2 branches missed.">        if (consumed.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc" id="L93">        return CaptchaVerification.Valid.right()</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">        if (!passwordEncoder.matches(submitted, captcha.answerHash)) {</span>
+<span class="nc" id="L130">            return wrongAnswer(id, captcha, now)</span>
+        }
+
+<span class="nc" id="L133">        val consumed = authRepository.consumeCaptcha(id, now)</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">        if (consumed.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc" id="L135">        return CaptchaVerification.Valid.right()</span>
     }
 
     // ЛР7: helper'ы снижают CyclomaticComplexity verify с 15 до 8, не меняя
     // порядок побочных эффектов (increment/consume вызываются в тех же местах).
     private fun parseCaptchaId(captchaId: String?): UUID? =
-<span class="nc bnc" id="L99" title="All 4 branches missed.">        captchaId?.let { runCatching { UUID.fromString(it) }.getOrNull() }</span>
+<span class="nc bnc" id="L141" title="All 4 branches missed.">        captchaId?.let { runCatching { UUID.fromString(it) }.getOrNull() }</span>
 
     private fun normalizeAnswer(answer: String?): String? =
-<span class="nc bnc" id="L102" title="All 10 branches missed.">        answer?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }</span>
+<span class="nc bnc" id="L144" title="All 10 branches missed.">        answer?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }</span>
 
-    private fun isUsable(captcha: AuthCaptcha, normalized: String, now: OffsetDateTime): Boolean =
-<span class="nc bnc" id="L105" title="All 2 branches missed.">        captcha.usernameNormalized == normalized &amp;&amp;</span>
-<span class="nc bnc" id="L106" title="All 2 branches missed.">            captcha.consumedAt == null &amp;&amp;</span>
-<span class="nc bnc" id="L107" title="All 2 branches missed.">            captcha.expiresAt.isAfter(now) &amp;&amp;</span>
-<span class="nc bnc" id="L108" title="All 2 branches missed.">            captcha.attempts &lt; captcha.maxAttempts</span>
+    private fun isUsable(
+        captcha: AuthCaptcha,
+        normalized: String,
+        purpose: CaptchaPurpose,
+        sessionHash: String?,
+        now: OffsetDateTime,
+    ): Boolean =
+<span class="nc bnc" id="L153" title="All 2 branches missed.">        captcha.usernameNormalized == normalized &amp;&amp;</span>
+<span class="nc bnc" id="L154" title="All 2 branches missed.">            captcha.purpose == purpose &amp;&amp;</span>
+<span class="nc bnc" id="L155" title="All 2 branches missed.">            captcha.sessionHash == sessionHash &amp;&amp;</span>
+<span class="nc bnc" id="L156" title="All 2 branches missed.">            captcha.consumedAt == null &amp;&amp;</span>
+<span class="nc bnc" id="L157" title="All 2 branches missed.">            captcha.expiresAt.isAfter(now) &amp;&amp;</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">            captcha.attempts &lt; captcha.maxAttempts</span>
 
     private fun wrongAnswer(
         id: UUID,
         captcha: AuthCaptcha,
         now: OffsetDateTime,
     ): Result&lt;CaptchaVerification&gt; {
-<span class="nc" id="L115">        val incremented = authRepository.incrementCaptchaAttempts(id)</span>
-<span class="nc bnc" id="L116" title="All 2 branches missed.">        if (incremented.isFailure) return Error.StorageFailure.left()</span>
-<span class="nc bnc" id="L117" title="All 4 branches missed.">        val attempts = incremented.getOrNull() ?: (captcha.attempts + 1)</span>
-<span class="nc bnc" id="L118" title="All 2 branches missed.">        if (attempts &gt;= captcha.maxAttempts) {</span>
-<span class="nc" id="L119">            authRepository.consumeCaptcha(id, now)</span>
-<span class="nc" id="L120">            return CaptchaVerification.Expired.right()</span>
+<span class="nc" id="L165">        val incremented = authRepository.incrementCaptchaAttempts(id)</span>
+<span class="nc bnc" id="L166" title="All 2 branches missed.">        if (incremented.isFailure) return Error.StorageFailure.left()</span>
+<span class="nc bnc" id="L167" title="All 4 branches missed.">        val attempts = incremented.getOrNull() ?: (captcha.attempts + 1)</span>
+<span class="nc bnc" id="L168" title="All 2 branches missed.">        if (attempts &gt;= captcha.maxAttempts) {</span>
+<span class="nc" id="L169">            authRepository.consumeCaptcha(id, now)</span>
+<span class="nc" id="L170">            return CaptchaVerification.Expired.right()</span>
         }
-<span class="nc" id="L122">        return CaptchaVerification.Invalid(</span>
-<span class="nc" id="L123">            attemptsRemaining = (captcha.maxAttempts - attempts).coerceAtLeast(0),</span>
-<span class="nc" id="L124">        ).right()</span>
+<span class="nc" id="L172">        return CaptchaVerification.Invalid(</span>
+<span class="nc" id="L173">            attemptsRemaining = (captcha.maxAttempts - attempts).coerceAtLeast(0),</span>
+<span class="nc" id="L174">        ).right()</span>
     }
 
     private fun generateAnswer(): String =
-<span class="nc" id="L128">        (1..CAPTCHA_LENGTH)</span>
-<span class="nc" id="L129">            .map { ALPHABET[random.nextInt(ALPHABET.length)] }</span>
-<span class="nc" id="L130">            .joinToString(&quot;&quot;)</span>
+<span class="nc" id="L178">        (1..CAPTCHA_LENGTH)</span>
+<span class="nc" id="L179">            .map { ALPHABET[random.nextInt(ALPHABET.length)] }</span>
+<span class="nc" id="L180">            .joinToString(&quot;&quot;)</span>
 
     /**
      * Рисует PNG с шумом и наклоном символов. Возвращает base64 без data-URI:
      * клиент сам знает MIME-тип из ответа API.
      */
     private fun renderImage(answer: String): String {
-<span class="nc" id="L137">        val width = 220</span>
-<span class="nc" id="L138">        val height = 80</span>
-<span class="nc" id="L139">        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)</span>
-<span class="nc" id="L140">        val graphics = image.createGraphics()</span>
-<span class="nc" id="L141">        try {</span>
-<span class="nc" id="L142">            graphics.setRenderingHint(</span>
-<span class="nc" id="L143">                RenderingHints.KEY_ANTIALIASING,</span>
-<span class="nc" id="L144">                RenderingHints.VALUE_ANTIALIAS_ON,</span>
+<span class="nc" id="L187">        val width = 220</span>
+<span class="nc" id="L188">        val height = 80</span>
+<span class="nc" id="L189">        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)</span>
+<span class="nc" id="L190">        val graphics = image.createGraphics()</span>
+<span class="nc" id="L191">        try {</span>
+<span class="nc" id="L192">            graphics.setRenderingHint(</span>
+<span class="nc" id="L193">                RenderingHints.KEY_ANTIALIASING,</span>
+<span class="nc" id="L194">                RenderingHints.VALUE_ANTIALIAS_ON,</span>
             )
-<span class="nc" id="L146">            graphics.color = Color(246, 246, 246)</span>
-<span class="nc" id="L147">            graphics.fillRect(0, 0, width, height)</span>
+<span class="nc" id="L196">            graphics.color = Color(246, 246, 246)</span>
+<span class="nc" id="L197">            graphics.fillRect(0, 0, width, height)</span>
 
             // Шумовые линии.
-<span class="nc bnc" id="L150" title="All 2 branches missed.">            repeat(10) {</span>
-<span class="nc" id="L151">                graphics.color = Color(</span>
-<span class="nc" id="L152">                    random.nextInt(120, 220),</span>
-<span class="nc" id="L153">                    random.nextInt(120, 220),</span>
-<span class="nc" id="L154">                    random.nextInt(120, 220),</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">            repeat(10) {</span>
+<span class="nc" id="L201">                graphics.color = Color(</span>
+<span class="nc" id="L202">                    random.nextInt(120, 220),</span>
+<span class="nc" id="L203">                    random.nextInt(120, 220),</span>
+<span class="nc" id="L204">                    random.nextInt(120, 220),</span>
                 )
-<span class="nc" id="L156">                graphics.drawLine(</span>
-<span class="nc" id="L157">                    random.nextInt(width),</span>
-<span class="nc" id="L158">                    random.nextInt(height),</span>
-<span class="nc" id="L159">                    random.nextInt(width),</span>
-<span class="nc" id="L160">                    random.nextInt(height),</span>
+<span class="nc" id="L206">                graphics.drawLine(</span>
+<span class="nc" id="L207">                    random.nextInt(width),</span>
+<span class="nc" id="L208">                    random.nextInt(height),</span>
+<span class="nc" id="L209">                    random.nextInt(width),</span>
+<span class="nc" id="L210">                    random.nextInt(height),</span>
                 )
-<span class="nc" id="L162">            }</span>
+<span class="nc" id="L212">            }</span>
 
             // Символы с небольшим наклоном и случайным сдвигом.
-<span class="nc" id="L165">            graphics.font = Font(&quot;SansSerif&quot;, Font.BOLD, 42)</span>
-<span class="nc" id="L166">            answer.forEachIndexed { index, char -&gt;</span>
-<span class="nc" id="L167">                val angle = random.nextInt(-16, 17)</span>
-<span class="nc" id="L168">                val x = 20 + index * 38</span>
-<span class="nc" id="L169">                val y = 54 + random.nextInt(-6, 7)</span>
-<span class="nc" id="L170">                graphics.color = Color(</span>
-<span class="nc" id="L171">                    random.nextInt(20, 90),</span>
-<span class="nc" id="L172">                    random.nextInt(20, 90),</span>
-<span class="nc" id="L173">                    random.nextInt(20, 90),</span>
+<span class="nc" id="L215">            graphics.font = Font(&quot;SansSerif&quot;, Font.BOLD, 42)</span>
+<span class="nc" id="L216">            answer.forEachIndexed { index, char -&gt;</span>
+<span class="nc" id="L217">                val angle = random.nextInt(-16, 17)</span>
+<span class="nc" id="L218">                val x = 20 + index * 38</span>
+<span class="nc" id="L219">                val y = 54 + random.nextInt(-6, 7)</span>
+<span class="nc" id="L220">                graphics.color = Color(</span>
+<span class="nc" id="L221">                    random.nextInt(20, 90),</span>
+<span class="nc" id="L222">                    random.nextInt(20, 90),</span>
+<span class="nc" id="L223">                    random.nextInt(20, 90),</span>
                 )
-<span class="nc" id="L175">                val original = graphics.transform</span>
-<span class="nc" id="L176">                graphics.rotate(Math.toRadians(angle.toDouble()), x.toDouble(), y.toDouble())</span>
-<span class="nc" id="L177">                graphics.drawString(char.toString(), x, y)</span>
-<span class="nc" id="L178">                graphics.transform = original</span>
-<span class="nc" id="L179">            }</span>
+<span class="nc" id="L225">                val original = graphics.transform</span>
+<span class="nc" id="L226">                graphics.rotate(Math.toRadians(angle.toDouble()), x.toDouble(), y.toDouble())</span>
+<span class="nc" id="L227">                graphics.drawString(char.toString(), x, y)</span>
+<span class="nc" id="L228">                graphics.transform = original</span>
+<span class="nc" id="L229">            }</span>
 
             // Шумовые точки поверх текста.
-<span class="nc bnc" id="L182" title="All 2 branches missed.">            repeat(120) {</span>
-<span class="nc" id="L183">                graphics.color = Color(</span>
-<span class="nc" id="L184">                    random.nextInt(80, 220),</span>
-<span class="nc" id="L185">                    random.nextInt(80, 220),</span>
-<span class="nc" id="L186">                    random.nextInt(80, 220),</span>
+<span class="nc bnc" id="L232" title="All 2 branches missed.">            repeat(120) {</span>
+<span class="nc" id="L233">                graphics.color = Color(</span>
+<span class="nc" id="L234">                    random.nextInt(80, 220),</span>
+<span class="nc" id="L235">                    random.nextInt(80, 220),</span>
+<span class="nc" id="L236">                    random.nextInt(80, 220),</span>
                 )
-<span class="nc" id="L188">                graphics.fillOval(random.nextInt(width), random.nextInt(height), 2, 2)</span>
-<span class="nc" id="L189">            }</span>
+<span class="nc" id="L238">                graphics.fillOval(random.nextInt(width), random.nextInt(height), 2, 2)</span>
+<span class="nc" id="L239">            }</span>
         } finally {
-<span class="nc" id="L191">            graphics.dispose()</span>
+<span class="nc" id="L241">            graphics.dispose()</span>
         }
 
-<span class="nc" id="L194">        val output = ByteArrayOutputStream()</span>
-<span class="nc" id="L195">        ImageIO.write(image, &quot;png&quot;, output)</span>
-<span class="nc" id="L196">        return Base64.getEncoder().encodeToString(output.toByteArray())</span>
+<span class="nc" id="L244">        val output = ByteArrayOutputStream()</span>
+<span class="nc" id="L245">        ImageIO.write(image, &quot;png&quot;, output)</span>
+<span class="nc" id="L246">        return Base64.getEncoder().encodeToString(output.toByteArray())</span>
     }
 
-<span class="nc" id="L199">    private fun normalizeUsername(username: String): String = username.trim().lowercase()</span>
+<span class="nc" id="L249">    private fun normalizeUsername(username: String): String = username.trim().lowercase()</span>
 
     private companion object {
         private const val CAPTCHA_LENGTH = 5
@@ -207,18 +257,18 @@ import javax.imageio.ImageIO
 }
 
 /** Результат создания CAPTCHA. [answer] никогда не сериализуется в HTTP-ответ. */
-<span class="nc" id="L210">data class CaptchaCreation(</span>
-<span class="nc" id="L211">    val captchaId: String,</span>
-<span class="nc" id="L212">    val answer: String,</span>
-<span class="nc" id="L213">    val imageBase64: String,</span>
-<span class="nc" id="L214">    val mimeType: String,</span>
-<span class="nc" id="L215">    val expiresInSeconds: Long,</span>
+<span class="nc" id="L260">data class CaptchaCreation(</span>
+<span class="nc" id="L261">    val captchaId: String,</span>
+<span class="nc" id="L262">    val answer: String,</span>
+<span class="nc" id="L263">    val imageBase64: String,</span>
+<span class="nc" id="L264">    val mimeType: String,</span>
+<span class="nc" id="L265">    val expiresInSeconds: Long,</span>
 )
 
 /** Результат проверки CAPTCHA. */
 sealed interface CaptchaVerification {
     data object Valid : CaptchaVerification
-<span class="nc" id="L221">    data class Invalid(val attemptsRemaining: Int) : CaptchaVerification</span>
+<span class="nc" id="L271">    data class Invalid(val attemptsRemaining: Int) : CaptchaVerification</span>
     data object Expired : CaptchaVerification
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>
