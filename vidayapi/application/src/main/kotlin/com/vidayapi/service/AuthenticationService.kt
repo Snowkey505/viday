@@ -887,6 +887,10 @@ class AuthenticationService(
         return Error.Unauthorized
     }
 
+    // ЛР7: CC-suppress — разделение на два метода (create + reserve) приводило
+    // к рассинхронизации codeHash и email: каждый метод генерировал свой код.
+    // Один метод = один код = надёжная связка email ↔ БД.
+    @Suppress("CyclomaticComplexMethod")
     private fun createChallenge(
         account: AuthAccount,
         purpose: AuthChallengePurpose,
@@ -896,16 +900,24 @@ class AuthenticationService(
         // Код 2FA живёт внутри своей сессии: вход злоумышленника не аннулирует
         // свежий код законного владельца. Восстановление по-прежнему сбрасывает
         // все активные коды аккаунта.
-        prepareChallengeCreation(account, purpose, sessionHash, now)
-            .let { if (it.isFailure) return Error.StorageFailure.left() }
+        val invalidated = if (purpose == AuthChallengePurpose.LOGIN_2FA && sessionHash != null) {
+            authRepository.invalidateActiveChallengesForSession(account.userId, sessionHash, purpose, now)
+        } else {
+            authRepository.invalidateActiveChallenges(account.userId, purpose, now)
+        }
+        if (invalidated.isFailure) return Error.StorageFailure.left()
+
+        val cleanup = authRepository.cleanupExpiredCodes(now)
+        if (cleanup.isFailure) return Error.StorageFailure.left()
 
         val id = UUID.randomUUID()
         val expiresAt = now.plusMinutes(codeTtlMinutes)
+        var code = oneTimeCodeService.newCode()
         val challenge = AuthChallenge(
             id = id,
             userId = account.userId,
             purpose = purpose,
-            codeHash = passwordEncoder.encode(oneTimeCodeService.newCode()),
+            codeHash = passwordEncoder.encode(code),
             attempts = 0,
             maxAttempts = maxCodeAttempts,
             expiresAt = expiresAt,
@@ -918,51 +930,6 @@ class AuthenticationService(
 
         // Challenge уже существует — теперь можно безопасно резервировать
         // отпечаток кода (в реестре есть FK на auth_challenge).
-        val code = reserveCodeForChallenge(challenge.codeHash, account, id, purpose, expiresAt, now)
-            ?: return Error.StorageFailure.left()
-
-        val sent = emailSender.sendVerificationCode(
-            VerificationEmail(
-                recipient = account.email,
-                username = account.username,
-                code = code,
-                purpose = purpose,
-                challengeId = challenge.id,
-            ),
-        )
-        return if (sent.isFailure) Error.EmailDeliveryFailed.left() else challenge.right()
-    }
-
-    // ЛР7: инвалидация + cleanup вынесены из createChallenge (CC 13 -> 8).
-    private fun prepareChallengeCreation(
-        account: AuthAccount,
-        purpose: AuthChallengePurpose,
-        sessionHash: String?,
-        now: OffsetDateTime,
-    ): Result<Unit> {
-        val invalidated = if (purpose == AuthChallengePurpose.LOGIN_2FA && sessionHash != null) {
-            authRepository.invalidateActiveChallengesForSession(account.userId, sessionHash, purpose, now)
-        } else {
-            authRepository.invalidateActiveChallenges(account.userId, purpose, now)
-        }
-        if (invalidated.isFailure) return Error.StorageFailure.left()
-
-        val cleanup = authRepository.cleanupExpiredCodes(now)
-        if (cleanup.isFailure) return Error.StorageFailure.left()
-        return Unit.right()
-    }
-
-    // ЛР7: цикл резервирования кода вынесен из createChallenge.
-    // Возвращает открытый код (для email) или null при исчерпании попыток.
-    private fun reserveCodeForChallenge(
-        initialCodeHash: String,
-        account: AuthAccount,
-        id: UUID,
-        purpose: AuthChallengePurpose,
-        expiresAt: OffsetDateTime,
-        now: OffsetDateTime,
-    ): String? {
-        var code = oneTimeCodeService.newCode()
         var attempt = 0
         while (attempt < CODE_GENERATION_ATTEMPTS) {
             val reserved = authRepository.reserveCode(
@@ -973,8 +940,8 @@ class AuthenticationService(
                 expiresAt,
                 now,
             )
-            if (reserved.isFailure) return null
-            if (reserved.getOrNull() == true) return code
+            if (reserved.isFailure) return Error.StorageFailure.left()
+            if (reserved.getOrNull() == true) break
             code = oneTimeCodeService.newCode()
             val updated = authRepository.updateChallengeCode(
                 id = id,
@@ -986,10 +953,21 @@ class AuthenticationService(
                 captchaRequired = false,
                 softLockUntil = null,
             )
-            if (updated.isFailure) return null
+            if (updated.isFailure) return Error.StorageFailure.left()
             attempt++
         }
-        return null
+        if (attempt >= CODE_GENERATION_ATTEMPTS) return Error.StorageFailure.left()
+
+        val sent = emailSender.sendVerificationCode(
+            VerificationEmail(
+                recipient = account.email,
+                username = account.username,
+                code = code,
+                purpose = purpose,
+                challengeId = challenge.id,
+            ),
+        )
+        return if (sent.isFailure) Error.EmailDeliveryFailed.left() else challenge.right()
     }
 
     private fun afterPassword(account: AuthAccount, now: OffsetDateTime): LoginOutcome =
