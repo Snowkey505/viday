@@ -63,16 +63,17 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "compare"
     scenario = sys.argv[2] if len(sys.argv) > 2 else "*"
     variant = sys.argv[3] if len(sys.argv) > 3 else "*"
-    run = sys.argv[4] if len(sys.argv) > 4 else ""
+    run = sys.argv[4] if len(sys.argv) > 4 else "__auto__"
+    series = sys.argv[5] if len(sys.argv) > 5 else "__latest__"
     dash = json.load(open(DASH, encoding="utf-8"))["dashboard"]
-    print(f"=== mode={mode} scenario={scenario} variant={variant} run={run} ===")
+    print(f"=== series={series} mode={mode} scenario={scenario} variant={variant} run={run} ===")
     errors = 0
     filled = 0
     for panel in dash["panels"]:
         for t in panel.get("targets", []):
-            sql = (t.get("rawSql", "")
-                   .replace("$mode", mode).replace("$scenario", scenario)
-                   .replace("$variant", variant).replace("$run", run))
+            sql = t.get("rawSql", "")
+            for name, value in dict(mode=mode, scenario=scenario, variant=variant, run=run, series=series).items():
+                sql = sql.replace("${" + name + ":sqlstring}", "'" + value.replace("'", "''") + "'")
             status, rows, err = query(sql, t.get("format", "table"))
             if status != "OK":
                 errors += 1

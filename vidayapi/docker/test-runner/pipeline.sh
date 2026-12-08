@@ -251,7 +251,7 @@ step_lr6() {
   section_start lr6 "ЛР6: микробенчмарк и HTTP-тесты приложения в 4 режимах"
   local out="$ROOT/presentation/build/lr6"
   rm -rf "$out" && mkdir -p "$out" || { section_end lr6; return 1; }
-  python3 "$ROOT/scripts/lr6-http-integration.py" --check-stand \
+  python3 "$ROOT/scripts/lr6-http-integration.py" --check-stand 2>&1 | tee "$out/stand-check.log" \
     || { section_end lr6; echo "lr6: FAILED (test stand unavailable)"; return 1; }
   VIDAY_LR6_OUT_DIR="$out" VIDAY_TRACING_FILE="$out/traces-benchmark.ndjson" \
     $GRADLE :presentation:bootJar :presentation:testLr6Overhead \

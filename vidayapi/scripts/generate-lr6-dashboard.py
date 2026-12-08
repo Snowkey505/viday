@@ -42,38 +42,39 @@ VARIANT_KEY = """(
        THEN 'extended' ELSE 'default' END
 )"""
 
-FILTERS = """r.config ? 'lr6'
-  AND r.config->'lr6'->>'series' = (SELECT x.config->'lr6'->>'series' FROM lt_runs x WHERE x.config->'lr6'->>'series' IS NOT NULL GROUP BY x.config->'lr6'->>'series' HAVING count(DISTINCT x.run_id) = 24 ORDER BY max(x.started_at) DESC LIMIT 1)
-  AND COALESCE(r.config->>'workload', 'auth') = 'auth'
-  AND ('$scenario' = '*' OR {scenario} = '$scenario')
-  AND ('$variant' = '*' OR {variant} = '$variant')""".format(
-    scenario=SCENARIO_KEY, variant=VARIANT_KEY,
-)
+# Restrict LR6 to its real profiles: LR4 also writes an lr6 object.
+# Old final runs predate series metadata; keep them separate from v2 runs.
+def series_key(alias):
+    return f"""COALESCE(NULLIF({alias}.config->'lr6'->>'series', ''),
+      CASE WHEN {alias}.run_id LIKE 'lr6-final-%' THEN 'lr6-final (legacy)'
+           ELSE {alias}.run_id END)"""
 
-RUN = """(SELECT COALESCE(
-  (SELECT r.run_id FROM lt_runs r
-    WHERE r.run_id = NULLIF('$run', '') AND r.config ? 'lr6'
-  AND r.config->'lr6'->>'series' = (SELECT x.config->'lr6'->>'series' FROM lt_runs x WHERE x.config->'lr6'->>'series' IS NOT NULL GROUP BY x.config->'lr6'->>'series' HAVING count(DISTINCT x.run_id) = 24 ORDER BY max(x.started_at) DESC LIMIT 1)
-      AND ('$scenario' = '*' OR {scenario} = '$scenario')
-      AND ('$variant' = '*' OR {variant} = '$variant')),
-  (SELECT r.run_id FROM lt_runs r
-    WHERE r.config ? 'lr6'
-  AND r.config->'lr6'->>'series' = (SELECT x.config->'lr6'->>'series' FROM lt_runs x WHERE x.config->'lr6'->>'series' IS NOT NULL GROUP BY x.config->'lr6'->>'series' HAVING count(DISTINCT x.run_id) = 24 ORDER BY max(x.started_at) DESC LIMIT 1)
-      AND ('$scenario' = '*' OR {scenario} = '$scenario')
-      AND ('$variant' = '*' OR {variant} = '$variant')
-    ORDER BY r.started_at DESC LIMIT 1)))""".format(
-    scenario=SCENARIO_KEY, variant=VARIANT_KEY,
-)
 
-# Все прогоны текущей выборки — используется режимом `all`: графики деталей
-# строятся по всем run_id, а не только по выбранному.
-RUN_SET = """(SELECT r.run_id FROM lt_runs r
-  WHERE r.config ? 'lr6'
-  AND r.config->'lr6'->>'series' = (SELECT x.config->'lr6'->>'series' FROM lt_runs x WHERE x.config->'lr6'->>'series' IS NOT NULL GROUP BY x.config->'lr6'->>'series' HAVING count(DISTINCT x.run_id) = 24 ORDER BY max(x.started_at) DESC LIMIT 1)
-    AND ('$scenario' = '*' OR {scenario} = '$scenario')
-    AND ('$variant' = '*' OR {variant} = '$variant'))""".format(
-    scenario=SCENARIO_KEY, variant=VARIANT_KEY,
-)
+def is_lr6(alias):
+    return f"""{alias}.config->'lr6'->>'logging_profile' IN ('lr6-default', 'lr6-extended')
+      AND COALESCE({alias}.config->>'workload', 'auth') = 'auth'
+      AND {alias}.status = 'completed'"""
+
+
+SERIES_LIST = f"""SELECT {series_key('x')} AS series, max(x.started_at) AS latest
+  FROM lt_runs x WHERE {is_lr6('x')}
+  GROUP BY 1"""
+SERIES_FILTER = f"""{is_lr6('r')}
+  AND {series_key('r')} = CASE WHEN '$series' = '__latest__'
+    THEN (SELECT series FROM ({SERIES_LIST}) s ORDER BY latest DESC, series DESC LIMIT 1)
+    ELSE '$series' END"""
+FILTERS = f"""{SERIES_FILTER}
+  AND ('$scenario' = '*' OR {SCENARIO_KEY} = '$scenario')
+  AND ('$variant' = '*' OR {VARIANT_KEY} = '$variant')"""
+
+# Only detail mode honors the explicitly selected run. Stale selections fall
+# back to the newest run inside the SAME series/scenario/configuration.
+RUN = f"""(SELECT COALESCE(
+  (SELECT r.run_id FROM lt_runs r WHERE {FILTERS}
+     AND '$mode' = 'detail' AND r.run_id = NULLIF('$run', '')),
+  (SELECT r.run_id FROM lt_runs r WHERE {FILTERS}
+     ORDER BY r.started_at DESC, r.run_id DESC LIMIT 1)))"""
+RUN_SET = f"""(SELECT r.run_id FROM lt_runs r WHERE {FILTERS})"""
 
 
 def target(sql, fmt="table"):
@@ -323,8 +324,7 @@ FROM runs
 """
 
 COUNT_FINAL_SQL = f"""
-{ALL_RUNS}
-SELECT count(*)::int FROM runs WHERE runs.run_id LIKE 'lr6-final-%'
+SELECT count(*)::int FROM lt_runs r WHERE {SERIES_FILTER}
 """
 
 MEDIAN_P95_SQL = f"""
@@ -564,14 +564,15 @@ GROUP BY s.operation ORDER BY max(s.p95_ms) DESC
 
 TEXT = f"""## ЛР6 — трассировка и логирование: сравнение ресурсов
 
-**Тесты перезапускать не нужно:** все данные уже импортированы в PostgreSQL из
-24 прогонов (`docs/lr6-results/`), будущие прогоны попадают сюда автоматически
+**Тесты перезапускать не нужно:** здесь отображаются импортированные в PostgreSQL
+прогоны, включая незавершённые серии; будущие прогоны попадают сюда автоматически
 через `scripts/import-loadtest-to-db.sh` и `scripts/import-lr6-monitoring.py`.
 
 ### Переключатели сверху
 
 | Переключатель | Что делает |
 |---|---|
+| **Серия** | `__latest__` — последняя доступная серия (включая неполную); `lr6-final (legacy)` — старые результаты; отдельные серии не смешиваются. |
 | **Режим графиков** | `compare` — сравнение 4 конфигураций (детали внизу — по самому свежему прогону); `detail` — всё по выбранному «Прогон»; `all` — все прогоны выборки на одной оси, ряд на каждый `run_id` |
 | **Сценарий** | Все **6 сценариев ЛР6**: smoke, ramp, stress, soak, soak-10pct, soak-20pct (в БД 10%/20% хранятся как `soak-errors`, здесь разведены по `config.profile`); `*` — все |
 | **Конфигурация** | off-default, on-default, off-extended, on-extended — трассировка вкл/выкл × логирование default/extended; `*` — все |
@@ -587,7 +588,7 @@ TEXT = f"""## ЛР6 — трассировка и логирование: сра
   ошибки, ресурсы), ступени ramp или фазы stress/soak, операции, полный config и
   ресурсы мониторинга. В `all` они рисуют все прогоны сразу.
 
-**Важно:** для прогонов с трассировкой `CPU экспорта` и `выделено экспортом` —
+**Важно:** неполная серия не является итоговой матрицей. Старые результаты (legacy) получены по прежней методике. Для прогонов с трассировкой `CPU экспорта` и `выделено экспортом` —
 это ресурсы непосредственно операций трассировки (`ThreadMXBean`). У прогонов
 `off-*` эти счётчики нулевые — это и есть точка отсчёта для сравнения. Ресурсы
 мониторинга изолированы на отдельных ядрах (cpuset 10/11) и не смешиваются с
@@ -616,7 +617,7 @@ def build_panels():
     y += 1
     for i, (title, sql, unit) in enumerate([
         ("Прогонов в выборке", COUNT_SQL, "short"),
-        ("Из них финальных (24)", COUNT_FINAL_SQL, "short"),
+        ("Прогонов в серии (цель 24)", COUNT_FINAL_SQL, "short"),
         ("С трассировкой", TRACE_COUNT_SQL, "short"),
         ("Медиана p95, мс", MEDIAN_P95_SQL, "ms"),
     ]):
@@ -703,7 +704,7 @@ def main():
 
     dashboard = {
         "id": None, "uid": DASH_UID,
-        "title": "ЛР6: трассировка и логирование — последняя полная серия (6 × 4)",
+        "title": "ЛР6: трассировка и логирование — выбор серии (6 × 4)",
         "tags": ["lr6", "tracing", "opentelemetry", "loadtest", "grafana"],
         "timezone": "browser", "editable": True, "graphTooltip": 1,
         "schemaVersion": 39, "refresh": "1m",
@@ -762,15 +763,18 @@ def main():
                 "includeAll": False, "multi": False, "hide": 0, "sort": 0,
                 "description": "Трассировка вкл/выкл × логирование default/extended",
             },
+            query_var("series", "Серия", f"""
+SELECT series AS "__value", series AS "__text"
+FROM (SELECT '__latest__'::text AS series, NULL::timestamptz AS latest, 0 AS priority
+      UNION ALL SELECT series, latest, 1 FROM ({SERIES_LIST}) s) choices
+ORDER BY priority, latest DESC, series DESC
+""", description="__latest__ — последняя доступная серия; старые и новые серии не смешиваются", refresh=2),
             query_var("run", "Прогон", f"""
-SELECT r.run_id AS "__value", r.run_id AS "__text"
-FROM lt_runs r
-WHERE r.config ? 'lr6'
-  AND r.config->'lr6'->>'series' = (SELECT x.config->'lr6'->>'series' FROM lt_runs x WHERE x.config->'lr6'->>'series' IS NOT NULL GROUP BY x.config->'lr6'->>'series' HAVING count(DISTINCT x.run_id) = 24 ORDER BY max(x.started_at) DESC LIMIT 1)
-  AND ('$scenario' = '*' OR {SCENARIO_KEY} = '$scenario')
-  AND ('$variant' = '*' OR {VARIANT_KEY} = '$variant')
-ORDER BY r.started_at DESC
-""", description="Конкретный run_id; используется в режиме «Детали прогона»", refresh=2),
+SELECT run_id AS "__value", run_id AS "__text"
+FROM (SELECT '__auto__'::text AS run_id, NULL::timestamptz AS started_at, 0 AS priority
+      UNION ALL SELECT r.run_id, r.started_at, 1 FROM lt_runs r WHERE {FILTERS}) choices
+ORDER BY priority, started_at DESC, run_id DESC
+""", description="__auto__ — последний подходящий прогон; явный выбор работает в detail", refresh=2),
         ]},
         "annotations": {"list": []},
         "links": [
@@ -784,6 +788,20 @@ ORDER BY r.started_at DESC
         "panels": build_panels(),
     }
 
+    # Safe PostgreSQL interpolation for arbitrary run IDs (including quotes).
+    def interpolate(sql):
+        for name in ("mode", "scenario", "variant", "series", "run"):
+            sql = sql.replace("'$" + name + "'", "${" + name + ":sqlstring}")
+        return sql
+    for variable in dashboard["templating"]["list"]:
+        if variable["type"] == "query":
+            variable["query"] = interpolate(variable["query"])
+            variable["definition"] = variable["query"]
+            initial = "__latest__" if variable["name"] == "series" else "__auto__"
+            variable["current"] = {"selected": True, "text": initial, "value": initial}
+    for panel in dashboard["panels"]:
+        for target in panel.get("targets", []):
+            target["rawSql"] = interpolate(target["rawSql"])
     payload = {"dashboard": dashboard, "overwrite": True, "inputs": [], "folderId": 0}
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(payload, fh, ensure_ascii=False, indent=2)
