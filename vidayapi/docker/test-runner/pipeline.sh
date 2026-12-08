@@ -92,6 +92,29 @@ step_e2e() {
 step_bdd() {
   section_start bdd "bdd auth (Cucumber + стенд)"
   echo "### [bdd] Cucumber E2E-сценарии аутентификации ЛР5 ($(date +%T))"
+  # Проверяем схему до запуска Gradle: старый образ/том PostgreSQL не должен
+  # превращаться в десятки HTTP 500. Запросы только читают структуру таблиц
+  # и выполняются под той же ограниченной ролью, что и auth-эндпоинты.
+  local jdbc_url="${VIDAY_TEST_JDBC_URL:-jdbc:postgresql://localhost:55432/viday}"
+  if ! PGUSER="${VIDAY_TEST_DB_USER:-viday_admin_user}" \
+       PGPASSWORD="${VIDAY_TEST_DB_PASSWORD:-admin_password_change_me}" \
+       PGCONNECT_TIMEOUT=5 \
+       psql -X -w -v ON_ERROR_STOP=1 -q -o /dev/null --dbname="${jdbc_url#jdbc:}" <<'SQL'
+SET ROLE viday_auth;
+SELECT session_hash, user_id, status, soft_lock_until, created_at, expires_at, consumed_at
+FROM viday.auth_preauth_session LIMIT 0;
+SELECT fingerprint, user_id, challenge_id, purpose, status, used_at, used_challenge_id, expires_at, created_at
+FROM viday.auth_code_registry LIMIT 0;
+SELECT session_hash, captcha_required, soft_lock_until, captcha_cycles
+FROM viday.auth_challenge LIMIT 0;
+SELECT purpose, session_hash FROM viday.auth_captcha LIMIT 0;
+SQL
+  then
+    echo "bdd: FAILED (PostgreSQL connection/schema/permissions; check migration 08_auth_2fa_resilience.sql and recreate the test stand)" >&2
+    section_end bdd
+    return 1
+  fi
+  echo "bdd: PostgreSQL 2FA schema OK"
   $GRADLE :presentation:testBdd || {
     ./scripts/reset-test-db.sh >/dev/null 2>&1 || true
     echo "bdd: FAILED"

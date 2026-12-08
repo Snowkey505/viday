@@ -50,9 +50,9 @@ test-fixtures-demo:
 stand-up:
 	docker compose -p viday-test -f docker/docker-compose.test.yml up -d
 
-# Полный пересоздаёт том PostgreSQL: init-скрипты 01..07 (ЛР5:
-# 06_auth_lr5.sql + 07_auth_captcha_and_resend.sql) выполняются только
-# на ПУСТОМ data-каталоге. Нужен после появления новых миграций.
+# Полностью пересоздаёт том PostgreSQL: все init/*.sql, включая миграции
+# ЛР5 (06..08), выполняются только на ПУСТОМ data-каталоге.
+# Нужен после появления новых миграций.
 stand-reset: stand-down stand-up
 
 stand-down:
