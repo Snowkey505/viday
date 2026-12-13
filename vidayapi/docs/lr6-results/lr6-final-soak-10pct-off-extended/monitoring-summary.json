@@ -1,0 +1,66 @@
+{
+  "run_id": "lr6-final-soak-10pct-off-extended",
+  "samples": 19,
+  "containers": {
+    "viday_bench_postgres": {
+      "samples": 19,
+      "cpu_percent": {
+        "min": 0.0,
+        "median": 0.01,
+        "max": 52.18,
+        "mean": 3.105
+      },
+      "memory_mib": {
+        "min": 44.74,
+        "median": 45.0,
+        "max": 48.67,
+        "mean": 45.17
+      }
+    },
+    "viday_grafana": {
+      "samples": 19,
+      "cpu_percent": {
+        "min": 0.01,
+        "median": 0.02,
+        "max": 0.06,
+        "mean": 0.024
+      },
+      "memory_mib": {
+        "min": 47.98,
+        "median": 47.99,
+        "max": 48.23,
+        "mean": 48.0
+      }
+    },
+    "viday_loadtest_exporter": {
+      "samples": 19,
+      "cpu_percent": {
+        "min": 0.01,
+        "median": 0.07,
+        "max": 0.4,
+        "mean": 0.098
+      },
+      "memory_mib": {
+        "min": 22.62,
+        "median": 22.79,
+        "max": 23.0,
+        "mean": 22.79
+      }
+    },
+    "viday_prometheus": {
+      "samples": 19,
+      "cpu_percent": {
+        "min": 0.0,
+        "median": 0.03,
+        "max": 0.3,
+        "mean": 0.075
+      },
+      "memory_mib": {
+        "min": 75.7,
+        "median": 75.86,
+        "max": 79.5,
+        "mean": 76.58
+      }
+    }
+  }
+}

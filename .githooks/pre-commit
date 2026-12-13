@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo "[ЛР7] статический анализ перед коммитом..."
+
+echo "==> viday (мобильное приложение): detekt + Halstead"
+(cd viday && ./gradlew --no-daemon --console=plain detekt halsteadCheck)
+
+echo "==> vidayapi (бэкенд): detekt + Halstead"
+(cd vidayapi && ./gradlew --no-daemon --console=plain detekt halsteadCheck)
+
+echo "[ЛР7] все проверки пройдены — коммит разрешён"

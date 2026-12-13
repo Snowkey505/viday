@@ -1,0 +1,12 @@
+# ЛР6 OFF: исключаем реальный OTel bridge, а не только файловый экспортёр.
+# Spring Boot 4 сохранит Observation/метрики, но не реальный Tracer.
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.OpenTelemetryTracingAutoConfiguration
+management:
+  tracing:
+    export:
+      enabled: false
+    sampling:
+      probability: 0.0

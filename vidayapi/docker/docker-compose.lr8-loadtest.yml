@@ -1,0 +1,28 @@
+# Overlay for the ORIGINAL LR4 target. This overlay is selected only by LR8_VK_MOCK=1.
+services:
+  postgres-lt:
+    build: ./postgres
+    image: ${LT_POSTGRES_IMAGE:-viday-postgres-lr8:local}
+  vk-mock:
+    build: ./vk-mock
+    cpuset: '${LT_REDIS_CPUSET:-6}'
+    mem_limit: 128m
+    ports:
+      - '127.0.0.1:${LR8_LOAD_MOCK_PORT:-18083}:8081'
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8081/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [loadtest]
+  api-lt:
+    environment:
+      VIDAY_VK_MODE: mock
+      VIDAY_VK_BASE_URL: http://vk-mock:8081/method
+      VIDAY_VK_ACCESS_TOKEN: lr8-mock-token
+      VIDAY_VK_POLL_DELAY_MS: '350'
+    ports:
+      - '127.0.0.1:${LR8_LOAD_API_PORT:-18082}:8080'
+    depends_on:
+      vk-mock:
+        condition: service_healthy

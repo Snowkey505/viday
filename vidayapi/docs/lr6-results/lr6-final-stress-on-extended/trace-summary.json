@@ -1,0 +1,93 @@
+{
+  "generated_at": "2026-12-05T14:13:54.839285Z",
+  "input": "docs/lr6-results/lr6-final-stress-on-extended/traces.ndjson",
+  "spans_total": 70928,
+  "malformed_lines": 0,
+  "unique_traces": 13363,
+  "unique_span_ids": 70928,
+  "child_spans": 57565,
+  "root_spans": 13363,
+  "traces_with_multiple_spans": 13360,
+  "status_counts": {
+    "OK": 54773,
+    "UNSET": 16155
+  },
+  "service_counts": {
+    "vidayapi": 70928
+  },
+  "top_span_names": [
+    {
+      "name": "authorize request",
+      "count": 13360
+    },
+    {
+      "name": "security filterchain before",
+      "count": 13360
+    },
+    {
+      "name": "secured request",
+      "count": 13360
+    },
+    {
+      "name": "security filterchain after",
+      "count": 13360
+    },
+    {
+      "name": "get",
+      "count": 2689
+    },
+    {
+      "name": "http get /api/videos",
+      "count": 1359
+    },
+    {
+      "name": "lr6.password.check",
+      "count": 1330
+    },
+    {
+      "name": "http post /api/auth/login",
+      "count": 1330
+    },
+    {
+      "name": "http get /api/videos/{id}",
+      "count": 1330
+    },
+    {
+      "name": "http get /api/playlists/{playlistId}",
+      "count": 1330
+    },
+    {
+      "name": "http get /api/playlists/available",
+      "count": 1330
+    },
+    {
+      "name": "http post /api/playlists",
+      "count": 1330
+    },
+    {
+      "name": "http post /api/playlists/{playlistId}/contents",
+      "count": 1330
+    },
+    {
+      "name": "http delete /api/playlists/{playlistId}",
+      "count": 1330
+    },
+    {
+      "name": "http post /api/users/{userId}/follow",
+      "count": 1330
+    }
+  ],
+  "duration_micros": {
+    "min": 26,
+    "p50": 12061.5,
+    "p75": 65649.0,
+    "p90": 296008.4000000001,
+    "p95": 754285.0999999994,
+    "p99": 1426757.41,
+    "max": 2503671,
+    "mean": 109087.895
+  },
+  "export_window_seconds": 90.988,
+  "spans_per_second": 779.532,
+  "file_bytes": 70404724
+}

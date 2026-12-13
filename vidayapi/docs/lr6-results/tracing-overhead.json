@@ -1,0 +1,28 @@
+{
+  "iterations": 2000,
+  "warmup": 200,
+  "span_lines": 2200,
+  "trace_file": "/home/ps/Git/viday/vidayapi/presentation/build/lr6/traces-extended-true.ndjson",
+  "tracing_on": {
+    "cpu_nanos_total": 26286750,
+    "cpu_nanos_per_span": 13143,
+    "wall_nanos_per_span": 13195,
+    "allocated_bytes_per_span": 624
+  },
+  "tracing_off_noop": {
+    "cpu_nanos_total": 1355529,
+    "cpu_nanos_per_span": 677,
+    "wall_nanos_per_span": 684,
+    "allocated_bytes_per_span": 32
+  },
+  "exporter": {
+    "spans": 2200,
+    "bytes": 825805,
+    "cpu_nanos": 39698660,
+    "allocated_bytes": 7650720,
+    "dropped": 0,
+    "failures": 0
+  },
+  "units": {"cpu": "nanoseconds", "memory": "allocated bytes"},
+  "measured_with": "ThreadMXBean.getThreadCpuTime / getThreadAllocatedBytes"
+}

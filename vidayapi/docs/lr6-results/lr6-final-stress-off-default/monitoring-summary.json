@@ -1,0 +1,66 @@
+{
+  "run_id": "lr6-final-stress-off-default",
+  "samples": 16,
+  "containers": {
+    "viday_bench_postgres": {
+      "samples": 16,
+      "cpu_percent": {
+        "min": 0.0,
+        "median": 0.0,
+        "max": 2.29,
+        "mean": 0.419
+      },
+      "memory_mib": {
+        "min": 33.26,
+        "median": 33.55,
+        "max": 33.85,
+        "mean": 33.61
+      }
+    },
+    "viday_grafana": {
+      "samples": 16,
+      "cpu_percent": {
+        "min": 0.01,
+        "median": 0.02,
+        "max": 0.07,
+        "mean": 0.024
+      },
+      "memory_mib": {
+        "min": 47.66,
+        "median": 47.66,
+        "max": 47.66,
+        "mean": 47.66
+      }
+    },
+    "viday_loadtest_exporter": {
+      "samples": 16,
+      "cpu_percent": {
+        "min": 0.01,
+        "median": 0.06,
+        "max": 1.82,
+        "mean": 0.266
+      },
+      "memory_mib": {
+        "min": 19.82,
+        "median": 20.04,
+        "max": 20.32,
+        "mean": 20.02
+      }
+    },
+    "viday_prometheus": {
+      "samples": 16,
+      "cpu_percent": {
+        "min": 0.0,
+        "median": 0.09,
+        "max": 2.63,
+        "mean": 0.279
+      },
+      "memory_mib": {
+        "min": 57.88,
+        "median": 58.96,
+        "max": 61.45,
+        "mean": 59.33
+      }
+    }
+  }
+}

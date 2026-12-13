@@ -1,0 +1,31 @@
+# ЛР6: расширенное логирование.
+# DEBUG по коду приложения и инфраструктуре, без логирования значений SQL-параметров, корреляция
+# traceId/spanId в каждой строке и отдельный лог-файл. Тела запросов НЕ пишутся.
+viday:
+  logging:
+    extended: true
+
+logging:
+  level:
+    root: INFO
+    com.vidayapi: DEBUG
+    org.springframework.web: DEBUG
+    org.springframework.web.servlet: DEBUG
+    org.springframework.security: DEBUG
+    org.springframework.jdbc: DEBUG
+    org.springframework.jdbc.datasource: DEBUG
+    org.springframework.data.redis: DEBUG
+    org.springframework.cache: DEBUG
+    org.apache.coyote: DEBUG
+    org.apache.tomcat: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: WARN
+    org.springframework.jdbc.core.StatementCreatorUtils: WARN
+    org.springframework.web.filter.CommonsRequestLoggingFilter: WARN
+    # Тела запросов содержат пароли и коды 2FA — never log them.
+    org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{traceId:-}-%X{spanId:-}] %-5level %logger{36} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{traceId:-}-%X{spanId:-}] %-5level %logger{36} - %msg%n"
+  file:
+    name: ${VIDAY_LR6_LOG_FILE:logs/viday-lr6-extended.log}

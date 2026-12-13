@@ -1,0 +1,24 @@
+build:
+  maxIssues: 0
+  excludeCorrectable: false
+
+config:
+  validation: true
+  warningsAsErrors: true
+
+complexity:
+  active: true
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 10
+    ignoreSingleWhenExpression: false
+    ignoreSimpleWhenEntries: false
+    ignoreNestingFunctions: false
+    # Единственное исключение — unit-test fake JDBC-драйвера: его `when`-диспетчеры
+    # на 20–26 методов интерфейса не являются бизнес-логикой и не рефакторятся.
+    excludes:
+      - "**/InMemoryPostgresDataSource.kt"
+
+# ktlint ruleset, поставляемый с detekt: официальный стиль Kotlin.
+formatting:
+  active: true

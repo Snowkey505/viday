@@ -1,0 +1,1 @@
+{"run_id":"lr6-final-stress-on-extended","profile":"stress","workload":"auth","started_at":"2026-12-05T14:12:31.699372900Z","finished_at":"2026-12-05T14:13:43.044651698Z","early_stopped":false,"termination_reason":"planned duration reached","coroutines":100,"dispatcher_threads":2}

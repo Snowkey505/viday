@@ -1,0 +1,18 @@
+# Тихий профиль стенда ЛР4: сохраняет поведение loadtest-прогонов до ЛР6
+# (уровни WARN, лог в /dev/null). Профиль включается в docker-compose.loadtest.yml
+# по умолчанию; ЛР6 явно переключается на lr6-default или lr6-extended.
+viday:
+  logging:
+    extended: false
+
+logging:
+  level:
+    root: WARN
+    com.vidayapi: WARN
+    org.springframework: WARN
+    org.apache: WARN
+    org.hibernate: WARN
+    redis: WARN
+    io.lettuce: WARN
+  file:
+    name: /dev/null
