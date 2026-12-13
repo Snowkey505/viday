@@ -61,3 +61,7 @@ gradle/node/
 
 ### История Allure между прогонами (кэш для трендов) ###
 allure-history/
+
+# LR8 local credentials and generated test evidence
+.env.lr8
+lr8-results/

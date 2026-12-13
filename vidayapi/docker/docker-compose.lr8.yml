@@ -1,0 +1,34 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.app
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+      minio-test:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-test:5432/viday
+      SPRING_DATASOURCE_USERNAME: viday_app_user
+      SPRING_DATASOURCE_PASSWORD: app_password_change_me
+      SPRING_DATA_REDIS_HOST: redis-test
+      MINIO_ENDPOINT: http://minio-test:9000
+      MINIO_PUBLIC_ENDPOINT: http://127.0.0.1:${TEST_MINIO_PORT:-59002}
+      VIDAY_CONSOLE_ENABLED: 'false'
+      VIDAY_VK_MODE: ${VIDAY_VK_MODE:-mock}
+      VIDAY_VK_BASE_URL: ${VIDAY_VK_BASE_URL:-http://vk-mock:8081/method}
+      VIDAY_VK_ACCESS_TOKEN: ${VIDAY_VK_ACCESS_TOKEN:-lr8-mock-token}
+      VIDAY_VK_API_VERSION: '5.199'
+      LOGGING_LEVEL_ROOT: INFO
+      LOGGING_LEVEL_COM_VIDAYAPI: INFO
+    ports:
+      - '127.0.0.1:${LR8_API_PORT:-18080}:8080'
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://localhost:8080/api/health']
+      interval: 3s
+      timeout: 5s
+      retries: 100
+    networks: [viday_test_network]

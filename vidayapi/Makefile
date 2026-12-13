@@ -308,3 +308,16 @@ benchmark-multidim-copy:
 	cp research_output/benchmark_q1_public_feed_chart.csv ./benchmark_q1_public_feed.csv
 	cp research_output/benchmark_q2_name_search_chart.csv ./benchmark_q2_name_search.csv
 	cp research_output/benchmark_q3_playlist_join_chart.csv ./benchmark_q3_playlist_join.csv
+
+# LR8 VK integration: isolated demonstration and full LR4 fixed load.
+.PHONY: lr8-mock-up lr8-real-up lr8-mock-e2e lr8-real-e2e lr8-loadtest
+lr8-mock-up:
+	./scripts/lr8-env.sh mock up -d --build --wait --wait-timeout 360
+lr8-real-up:
+	./scripts/lr8-env.sh real up -d --build --wait --wait-timeout 360
+lr8-mock-e2e:
+	./scripts/lr8-run-e2e.sh mock
+lr8-real-e2e:
+	./scripts/lr8-run-e2e.sh real
+lr8-loadtest:
+	./scripts/lr8-loadtest.sh

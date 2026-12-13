@@ -6,10 +6,10 @@
 # =============================================================================
 
 # ---- стадия сборки: собираем bootJar (все модули, кроме тестов) ----
-FROM gradle:8.14-jdk17 AS build
+FROM gradle:9.4.1-jdk17 AS build
 WORKDIR /src
 COPY --chown=gradle:gradle . .
-RUN ./gradlew :presentation:bootJar --no-daemon --console=plain
+RUN gradle :presentation:bootJar --no-daemon --console=plain
 
 # ---- стадия запуска: JRE + tcpdump/curl/jq для захвата трафика ----
 FROM eclipse-temurin:17-jre

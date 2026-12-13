@@ -1,4 +1,10 @@
 viday:
+  vk:
+    mode: ${VIDAY_VK_MODE:disabled}
+    base-url: ${VIDAY_VK_BASE_URL:https://api.vk.com/method}
+    access-token: ${VIDAY_VK_ACCESS_TOKEN:}
+    api-version: ${VIDAY_VK_API_VERSION:5.199}
+    poll-delay-ms: ${VIDAY_VK_POLL_DELAY_MS:350}
   console:
     enabled: false
   cache:

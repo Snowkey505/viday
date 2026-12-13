@@ -111,7 +111,12 @@ NETWORK="${LT_NETWORK:-viday_loadtest_net}"
 APP_IMAGE="${LT_APP_IMAGE:-viday-loadtest-app:${SAFE_ID}}"
 K6_IMAGE="${LT_K6_IMAGE:-viday-loadtest-k6:${SAFE_ID}}"
 GENERATOR_IMAGE="${LT_GENERATOR_IMAGE:-viday-loadtest-coroutines:${SAFE_ID}}"
-COMPOSE_FILE="docker/docker-compose.loadtest.yml"
+COMPOSE_FILES=(-f docker/docker-compose.loadtest.yml)
+LR8_VK_MOCK="${LR8_VK_MOCK:-0}"
+if [[ "$LR8_VK_MOCK" == 1 ]]; then
+  COMPOSE_FILES+=(-f docker/docker-compose.lr8-loadtest.yml)
+fi
+LR8_PRODUCER_PID=""
 
 log() { printf '==> [LR4] %s\n' "$*"; }
 warn() { printf '==> [LR4][WARN] %s\n' "$*" >&2; }
@@ -132,7 +137,7 @@ compose_target() {
   VIDAY_TRACING_ENABLED="$VIDAY_TRACING_ENABLED" \
   VIDAY_TRACING_SAMPLING="$VIDAY_TRACING_SAMPLING" \
   LT_LOG_FILE="$LT_LOG_FILE" \
-  docker compose -p "$PROJECT" -f "$COMPOSE_FILE" "$@"
+  docker compose -p "$PROJECT" "${COMPOSE_FILES[@]}" "$@"
 }
 
 stop_target() {
@@ -148,6 +153,10 @@ stop_target() {
 
 cleanup() {
   local rc=$?
+  if [[ -n "$LR8_PRODUCER_PID" ]]; then
+    kill -TERM "$LR8_PRODUCER_PID" 2>/dev/null || true
+    wait "$LR8_PRODUCER_PID" 2>/dev/null || true
+  fi
   if [ "$rc" -ne 0 ]; then
     warn "прогон завершился с кодом $rc"
     # Standalone generator is not owned by the compose project.
@@ -225,6 +234,7 @@ else
 fi
 
 log "запуск чистого целевого стенда: $PROJECT"
+if [[ "$LR8_VK_MOCK" == 1 ]]; then compose_target build postgres-lt vk-mock; fi
 compose_target up -d --no-build --remove-orphans
 API_CID="$(compose_target ps -q api-lt)"
 if [ -z "$API_CID" ]; then
@@ -357,6 +367,13 @@ container_cpu_ns() {
 CPU_BEFORE_NS="$(container_cpu_ns 2>/dev/null || true)"
 STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 log "старт генератора: $STARTED_AT"
+if [[ "$LR8_VK_MOCK" == 1 ]]; then
+  python3 scripts/lr8-load-producer.py --db-container "$(compose_target ps -q postgres-lt)" \
+    --api "http://127.0.0.1:${LR8_LOAD_API_PORT:-18082}" \
+    --mock "http://127.0.0.1:${LR8_LOAD_MOCK_PORT:-18083}" \
+    --output "$OUT_DIR/lr8-vk-delivery.json" >"$OUT_DIR/lr8-producer.log" 2>&1 &
+  LR8_PRODUCER_PID=$!
+fi
 set +e
 run_generator "$RUN_ID" raw.json summary.json 0
 K6_RC=$?
@@ -364,6 +381,15 @@ set -e
 FINISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 CPU_AFTER_NS="$(container_cpu_ns 2>/dev/null || true)"
 log "генератор завершён: rc=$K6_RC, $FINISHED_AT"
+if [[ -n "$LR8_PRODUCER_PID" ]]; then
+  kill -TERM "$LR8_PRODUCER_PID" 2>/dev/null || true
+  if ! wait "$LR8_PRODUCER_PID"; then
+    cat "$OUT_DIR/lr8-producer.log" >&2
+    LR8_PRODUCER_PID=""
+    exit 1
+  fi
+  LR8_PRODUCER_PID=""
+fi
 capture_application "после нагрузки" || warn "финальный Actuator-снимок недоступен; начальный сохранён"
 
 sleep "${LT_POST_LOAD_SECONDS:-5}"

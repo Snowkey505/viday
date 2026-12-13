@@ -1,15 +1,5 @@
 #!/usr/bin/env bash
-# =============================================================================
-# ЛР7 — pre-commit hook: не пускать коммит, если статический анализ не прошёл.
-#
-# Устанавливается через `git config core.hooksPath .githooks` (см.
-# scripts/install-quality-hooks.sh). Git сам пропускает хук при `git commit
-# --no-verify` — отдельная проверка флага не нужна.
-#
-# Проверяем ОБА проекта: мобильный (viday) и бэкенд (vidayapi).
-# detekt — Cyclomatic Complexity <= 10 + ktlint code style.
-# halsteadCheck — метрики сложности по Холстеду.
-# =============================================================================
+
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
