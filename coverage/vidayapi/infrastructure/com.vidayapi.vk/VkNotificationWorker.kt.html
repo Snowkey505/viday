@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VkNotificationWorker.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">infrastructure</a> &gt; <a href="index.source.html" class="el_package">com.vidayapi.vk</a> &gt; <span class="el_source">VkNotificationWorker.kt</span></div><h1>VkNotificationWorker.kt</h1><pre class="source lang-java linenums">package com.vidayapi.vk
+
+import com.vidayapi.security.RlsContext
+import com.vidayapi.security.RlsContextHolder
+import org.slf4j.LoggerFactory
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.RowMapper
+import org.springframework.scheduling.annotation.Scheduled
+
+<span class="nc" id="L10">class VkNotificationWorker(private val jdbc: JdbcTemplate, private val client: VkMessagesClient) {</span>
+<span class="nc" id="L11">    private val log = LoggerFactory.getLogger(javaClass)</span>
+<span class="nc" id="L12">    private data class Job(val id: Int, val randomId: Int, val vkId: Long, val message: String, val attempts: Int)</span>
+
+    // One claim at a time; retry keeps the original random_id even after a timeout/restart.
+    @Scheduled(fixedDelayString = &quot;\${viday.vk.poll-delay-ms:350}&quot;)
+<span class="nc" id="L16">    fun poll() = RlsContextHolder.withContext(RlsContext.ADMIN) {</span>
+<span class="nc" id="L17">        expireExhausted()</span>
+<span class="nc bnc" id="L18" title="All 2 branches missed.">        val job = claim() ?: return@withContext</span>
+<span class="nc bnc" id="L19" title="All 2 branches missed.">        if (!eligible(job.id)) {</span>
+<span class="nc" id="L20">            finish(job, &quot;SKIPPED&quot;, &quot;NO_LONGER_ELIGIBLE&quot;, null, 0)</span>
+<span class="nc" id="L21">            return@withContext</span>
+        }
+<span class="nc" id="L23">        when (val result = client.send(job.vkId, job.randomId, job.message)) {</span>
+<span class="nc bnc" id="L24" title="All 2 branches missed.">            is VkSendResult.Sent -&gt; finish(job, &quot;SENT&quot;, null, result.messageId, 0)</span>
+<span class="nc" id="L25">            is VkSendResult.Rejected -&gt; reject(job, result)</span>
+        }
+<span class="nc" id="L27">    }</span>
+
+    private fun expireExhausted() {
+<span class="nc" id="L30">        jdbc.update(&quot;&quot;&quot;UPDATE viday.vk_notification SET state='FAILED',error_code='LEASE_EXPIRED'</span>
+            WHERE state='SENDING' AND attempts&gt;=5 AND next_attempt_at&lt;=now()&quot;&quot;&quot;)
+<span class="nc" id="L32">    }</span>
+
+<span class="nc" id="L34">    private fun claim(): Job? = jdbc.query(&quot;&quot;&quot;</span>
+        WITH due AS (SELECT id FROM viday.vk_notification
+            WHERE state IN ('PENDING','SENDING') AND next_attempt_at&lt;=now() AND attempts&lt;5
+            ORDER BY next_attempt_at,id LIMIT 1 FOR UPDATE SKIP LOCKED)
+        UPDATE viday.vk_notification n SET state='SENDING', attempts=n.attempts+1,
+            next_attempt_at=now()+interval '60 seconds' FROM due WHERE n.id=due.id
+        RETURNING n.id,n.random_id,n.vk_user_id,n.message,n.attempts
+<span class="nc" id="L41">    &quot;&quot;&quot;.trimIndent(), RowMapper { rs, _ -&gt; Job(rs.getInt(1), rs.getInt(2), rs.getLong(3), rs.getString(4), rs.getInt(5)) })</span>
+<span class="nc" id="L42">        .firstOrNull()</span>
+
+<span class="nc" id="L44">    private fun eligible(id: Int): Boolean = jdbc.queryForObject(&quot;&quot;&quot;</span>
+        SELECT EXISTS (SELECT 1 FROM viday.vk_notification n
+            JOIN viday.content c ON c.id=n.content_id
+            JOIN viday.access_type a ON a.id=c.access_type_id
+            JOIN viday.vk_profile p ON p.user_id=n.recipient_id AND p.vk_user_id=n.vk_user_id
+            JOIN viday.user_follows f ON f.following_user_id=n.recipient_id AND f.followed_user_id=c.owner_id
+            WHERE n.id=? AND a.name IN ('PUBLIC','FOLLOWERS'))
+<span class="nc" id="L51">    &quot;&quot;&quot;.trimIndent(), Boolean::class.java, id) == true</span>
+
+    private fun reject(job: Job, result: VkSendResult.Rejected) {
+<span class="nc bnc" id="L54" title="All 4 branches missed.">        val retry = result.retryable &amp;&amp; job.attempts &lt; 5</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">        finish(job, if (retry) &quot;PENDING&quot; else &quot;FAILED&quot;, result.code, null,</span>
+<span class="nc bnc" id="L56" title="All 2 branches missed.">            if (retry) 5 * (1 shl (job.attempts - 1)) else 0)</span>
+<span class="nc" id="L57">    }</span>
+
+    private fun finish(job: Job, state: String, code: String?, messageId: Long?, delay: Int) {
+<span class="nc" id="L60">        jdbc.update(&quot;&quot;&quot;UPDATE viday.vk_notification SET state=?, error_code=?, vk_message_id=?,</span>
+            next_attempt_at=now()+make_interval(secs =&gt; ?) WHERE id=? AND attempts=? AND state='SENDING'&quot;&quot;&quot;,
+<span class="nc" id="L62">            state, code, messageId, delay.toDouble(), job.id, job.attempts)</span>
+<span class="nc" id="L63">        log.info(&quot;VK notification id={} state={} code={}&quot;, job.id, state, code)</span>
+<span class="nc" id="L64">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>
