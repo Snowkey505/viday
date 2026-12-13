@@ -15,31 +15,39 @@
 #   * история Allure (тренды, Требование 9) — actions/cache + gh-pages.
 #
 # Раннеры:
-#   * ubuntu-latest достаточно для ВСЕХ джоб (docker уже есть). Если
+#   * ubuntu-latest для обычных джоб; ЛР8 fixed-load требует self-hosted lr4-loadtest. Если
 #     используете СВОЙ раннер — замените runs-on на [self-hosted, linux, x64]
 #     и убедитесь, что у него есть Docker.
 #   * Для пуша образов в ghcr.io нужен secret GITHUB_TOKEN (автоматический)
 #     и разрешение packages: write (задано ниже).
 #
-# Запуск: push в main/master, pull request, вручную (workflow_dispatch).
+# Запуск: push с изменениями кода в любой ветке, pull request, вручную.
+# ЛР8: mock + real автоматически (real не запускается для PR из форков); нагрузка вручную.
 # =============================================================================
 name: CI
 
 on:
   push:
-    branches: [main, master, test_lab_02]
     paths:
       - 'vidayapi/**'
       - 'viday/**'
       - '.github/workflows/ci.yml'
-  # ЛР7/ПР: любой source-ветке достаточно открыть ПР В main — workflow
+  # ЛР7/ЛР8: PR в любую целевую ветку — workflow
   # запускается НЕЗАВИСИМО от списка изменённых файлов. Раньше здесь был
   # `paths`-фильтр, из-за которого ПР с изменениями только в quality/,
   # .githooks/, scripts/ или README.md тихо пропускался.
   pull_request:
-    branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+    inputs:
+      run_real:
+        description: 'LR8: send one real VK notification to a consenting test recipient'
+        type: boolean
+        default: true
+      run_load:
+        description: 'LR8: full LR4 fixed load with VK mock (60 VU / 20 min)'
+        type: boolean
+        default: false
 
 # Не даём параллельным прогонам одного рефа мешать друг другу.
 concurrency:
@@ -630,6 +638,115 @@ jobs:
           path: |
             vidayapi/presentation/build/lr6/**
           if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # STAGE 3.7 (ЛР8): VK Messages API, mock -> real / fixed load.
+  # ---------------------------------------------------------------------------
+  lr8-mock-e2e:
+    needs: [build-vidayapi-jar, integration-vidayapi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: vidayapi
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Set up JDK 17 for VK client unit test
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test VK Messages client
+        run: bash ./gradlew :infrastructure:test --tests 'com.vidayapi.vk.VkMessagesClientTest' --no-daemon
+      - name: Test VK mock HTTP contract
+        run: |
+          set -o pipefail
+          mkdir -p lr8-results
+          python3 scripts/lr8-mock-test.py 2>&1 | tee lr8-results/mock-contract.txt
+      - name: E2E VIDAY -> VK mock
+        run: bash scripts/lr8-run-e2e.sh mock
+      - name: Upload LR8 mock results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lr8-mock-e2e
+          path: vidayapi/lr8-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+  lr8-real-e2e:
+    # Automatic on push and same-repository PR; fork PRs have no VK secrets.
+    # Manual dispatch can opt out. The mock job must succeed first.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && inputs.run_real)
+    needs: [lr8-mock-e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: vidayapi
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: E2E VIDAY -> real VK (one consented test recipient)
+        env:
+          VIDAY_VK_ACCESS_TOKEN: ${{ secrets.VK_COMMUNITY_TOKEN }}
+          VK_E2E_USER_ID: ${{ secrets.VK_E2E_USER_ID }}
+        run: |
+          : "${VIDAY_VK_ACCESS_TOKEN:?Configure VK_COMMUNITY_TOKEN in GitHub Secrets}"
+          : "${VK_E2E_USER_ID:?Configure VK_E2E_USER_ID in GitHub Secrets}"
+          bash scripts/lr8-run-e2e.sh real
+      - name: Upload LR8 real results (no token or real VK ID)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lr8-real-e2e
+          path: vidayapi/lr8-results/e2e-real.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  lr8-fixed-load:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_load
+    needs: [lr8-mock-e2e]
+    # LR4 requires separate CPU sets for API, DB, cache and generator.
+    runs-on: [self-hosted, linux, lr4-loadtest]
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: vidayapi
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run full LR4 fixed load with VK mock
+        env:
+          SOAK_VUS: '60'
+          SOAK_DURATION: '20m'
+          RUN_ID: lr8-soak-ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: bash scripts/lr8-loadtest.sh
+      - name: Upload LR8 fixed load results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lr8-fixed-load
+          path: vidayapi/loadtest/results/lr8-soak-ci-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
           retention-days: 14
 
   # ---------------------------------------------------------------------------
