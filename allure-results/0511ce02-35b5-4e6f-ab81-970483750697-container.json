@@ -1,0 +1,1 @@
+{"uuid":"0511ce02-35b5-4e6f-ab81-970483750697","name":"UserDuplicateUsernameIT","children":["32881995-3a63-49fe-bc9a-e42cd7beb07b"],"befores":[],"afters":[{"name":"closePool","status":"passed","stage":"finished","steps":[],"attachments":[],"parameters":[],"start":1797165265425,"stop":1797165265439}],"start":1797165265307,"stop":1797165265439}
